@@ -455,7 +455,8 @@
     let activeSyncKey = '';
     let unsubscribeSnapshot = null;
     let isRemoteUpdating = false;
-    let syncStatus = 'local';
+    let syncStatus = 'local'; // 'connecting' | 'live' | 'saving' | 'local' | 'error'
+    let lastSyncError = '';
 
     const CATEGORIES = [
       { id: '01', code: '01', name: '01｜INBOX', short: 'INBOX' },
@@ -486,118 +487,118 @@
         <svg class="${className}" viewBox="0 0 220 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MW Mark">
           <path d="M8 64 L54 14 H67 L79 44 L118 17 H132 L119 49 L154 27 L149 48 L214 4 L142 64 H126 L133 44 L106 64 H91 L105 33 L64 60 L54 31 L26 64 H8 Z" fill="currentColor"/>
         </svg>
-      `;
+    function updateSyncUI(status, errMsg = '') {
+      syncStatus = status;
+      if (errMsg) lastSyncError = errMsg;
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      const badge = document.getElementById('modal-sync-badge');
+      const uidDisplay = document.getElementById('sync-user-id-display');
+
+      if (uidDisplay) {
+        uidDisplay.textContent = currentUser
+          ? currentUser.uid
+          : (lastSyncError ? `未接続 (${lastSyncError})` : 'ローカル保存モード');
+      }
+
+      if (!dot || !label) return;
+      if (status === 'live') {
+        lastSyncError = '';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-white live-dot';
+        label.textContent = activeSyncKey ? `LIVE · ${activeSyncKey}` : 'LIVE';
+        if (badge) badge.textContent = activeSyncKey ? `共有同期中 (${activeSyncKey})` : '個人クラウド同期中';
+      } else if (status === 'saving') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#A3A3A3] animate-pulse';
+        label.textContent = 'SYNCING';
+        if (badge) badge.textContent = '保存中...';
+      } else if (status === 'connecting') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#737373] animate-pulse';
+        label.textContent = 'CONNECTING';
+        if (badge) badge.textContent = '接続中...';
+      } else if (status === 'error') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-white';
+        label.textContent = lastSyncError ? `ERR · ${lastSyncError}` : 'ERR';
+        if (badge) badge.textContent = `同期エラー (${lastSyncError || 'unknown'})`;
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#525252]';
+        label.textContent = 'LOCAL';
+        if (badge) badge.textContent = 'ローカル自動保存';
+      }
     }
 
-    function getFullBrandSVG() {
-      return `
-        <div class="flex flex-col items-center leading-none">
-          ${getMwMarkSVG('h-6 sm:h-7 w-auto text-white')}
-          <span class="font-num text-[9px] sm:text-[10px] font-black italic tracking-[0.42em] text-white mt-0.5 pl-[0.42em]">MYWIN</span>
-        </div>
-      `;
-    }
-
-    function uid(prefix = 'id') {
-      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    }
-
-    function getTodayMondayIndex() {
-      const now = new Date();
-      const dow = now.getDay();
-      return dow === 0 ? 6 : dow - 1;
-    }
-
-    function createInitialPool() {
-      return [
-        {
-          id: 'p-case-1', categoryId: '02', title: '25079 鳴滝川西町',
-          note: '期限: 2027年1月8日 / Googleドキュメントあり', duration: 60,
-          subtasks: [
-            { id: 'st-1', text: '12/3の立会い動画を見る', duration: 20 },
-            { id: 'st-2', text: '手書きメモで設計図を作り、座標を作成する', duration: 60 },
-            { id: 'st-3', text: '過去の案件から見本を持ってきて、近畿財務局と河川の図面を作成する', duration: 120 },
-            { id: 'st-4', text: '近畿財務局と河川の図面をそれぞれの担当者へ送り、修正の指示をもらう', duration: 30 },
-          ],
-        },
-        { id: 'p-case-2', categoryId: '02', title: '図面作成：鳴滝川西町', note: '関連メールあり', duration: 60, subtasks: [] },
-        { id: 'p-case-3', categoryId: '02', title: '山田様対応：北白川上終町', note: '関連メールあり', duration: 15, subtasks: [] },
-        {
-          id: 'p-case-4', categoryId: '02', title: '状況整理：紫野西藤ノ森町', note: '期限: 今日', duration: 30,
-          subtasks: [
-            { id: 'st-5', text: '現在どこまでできているかを確認する。', duration: 10 },
-            { id: 'st-6', text: '何が課題かを洗い出す。', duration: 15 },
-            { id: 'st-7', text: '次に行うべきタスクを一覧にする。', duration: 15 },
-          ],
-        },
-        { id: 'p-sales-1', categoryId: '03', title: '近鉄平田さんにアポをとる', note: '', duration: 10, subtasks: [] },
-        { id: 'p-sales-2', categoryId: '03', title: '内牧さんに西センターの方を紹介してもらう', note: '', duration: 15, subtasks: [] },
-        { id: 'p-sales-3', categoryId: '03', title: '泉さんに挨拶をする', note: '', duration: 10, subtasks: [] },
-        { id: 'p-sales-4', categoryId: '03', title: 'BNIメインプレゼンを貼る', note: '', duration: 20, subtasks: [] },
-        { id: 'p-biz-1', categoryId: '04', title: '【動画公開案内】船井総研／司法書士・土地家屋調査士事務所経営研究会（2026年10月）', note: '関連メールあり', duration: 60, subtasks: [] },
-        { id: 'p-biz-2', categoryId: '04', title: '現場車の道具整理', note: 'アクアのトランクを黒の収納ケースで整理する。', duration: 30, subtasks: [] },
-        { id: 'p-pers-1', categoryId: '05', title: 'BJ動画編集', note: '', duration: 60, subtasks: [] },
-        { id: 'p-pers-2', categoryId: '05', title: '土地家屋調査士広報コンテスト', note: '関連メールあり', duration: 30, subtasks: [] },
-        { id: 'p-idea-1', categoryId: '06', title: '見てる人に刺さる診断的な投稿', note: '診断的な投稿ネタ', duration: 30, subtasks: [] },
-        { id: 'p-idea-2', categoryId: '06', title: '【企画案】共通点シリーズ', note: '伝えたいこと・共通点の整理', duration: 30, subtasks: [] },
-        { id: 'p-idea-3', categoryId: '06', title: '【企画案】親子のエピソード企画', note: '', duration: 30, subtasks: [] },
-        { id: 'p-idea-4', categoryId: '06', title: '【技術発信】最後まで見たくなる解説動画', note: '導入フック・最後まで見てわかる構成', duration: 30, subtasks: [] },
-      ];
-    }
-
-    function createInitialWeek0() {
-      return {
-        goals: [
-          { id: 'g1', text: '鳴滝川西町・紫野西藤ノ森町の案件を進める', done: false },
-          { id: 'g2', text: '営業アポ＆紹介フォローを着実に実行する', done: false },
-          { id: 'g3', text: '今週の振り分けタスクを毎日やり切る', done: false },
-        ],
-        days: [[], [], [], [], [], [], []],
-      };
-    }
-
-    function createEmptyWeek() {
-      return {
-        goals: [
-          { id: uid('g'), text: '今週の最重要ゴール1', done: false },
-          { id: uid('g'), text: '今週の最重要ゴール2', done: false },
-          { id: uid('g'), text: '今週の最重要ゴール3', done: false },
-        ],
-        days: [[], [], [], [], [], [], []],
-      };
-    }
-
-    function createFreshState() {
-      const isMobile = window.innerWidth < 768;
-      return {
-        weekOffset: 0,
-        viewMode: isMobile ? 'focus' : 'split',
-        selectedDay: getTodayMondayIndex(),
-        activeCategory: 'ALL',
-        soundEnabled: true,
-        customLogo: null,
-        nowFocus: null,
-        pool: createInitialPool(),
-        weeks: { 0: createInitialWeek0() },
-      };
-    }
-
-    let appState = loadLocalState();
-    let undoSnapshot = null;
-    let toastTimer = null;
-    let cloudSaveTimer = null;
-
-    function loadLocalState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return createFreshState();
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || !parsed.weeks || !Array.isArray(parsed.pool)) {
-          return createFreshState();
+    function startCloudListener() {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      const ref = getSyncDocRef();
+      if (!ref) {
+        updateSyncUI('local');
+        return;
+      }
+      updateSyncUI('connecting');
+      unsubscribeSnapshot = onSnapshot(ref, (snap) => {
+        if (!snap.exists()) {
+          // 初回接続時はローカルデータをクラウドへアップロード
+          scheduleCloudSave();
+          return;
         }
-        return { ...createFreshState(), ...parsed };
+        const data = snap.data();
+        if (data && data.updatedBy === CLIENT_ID) {
+          updateSyncUI('live');
+          return;
+        }
+        if (data && data.payload) {
+          try {
+            const incoming = JSON.parse(data.payload);
+            if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
+              isRemoteUpdating = true;
+              const localViewMode = appState.viewMode;
+              appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+              } catch (_) {}
+              renderApp();
+              isRemoteUpdating = false;
+            }
+          } catch (e) {
+            console.warn('Remote state parse error:', e);
+          }
+        }
+        updateSyncUI('live');
+      }, (err) => {
+        const code = (err && err.code) ? String(err.code).replace('firestore/', '').replace('permission-denied', 'perm') : 'snap';
+        console.warn('Cloud listener error:', err);
+        updateSyncUI('error', code);
+      });
+    }
+
+    async function initCloudSync() {
+      try {
+        activeSyncKey = (localStorage.getItem(SYNC_KEY_STORAGE) || '').trim().toUpperCase();
+      } catch (_) {}
+
+      if (!firebaseConfig || !firebaseConfig.apiKey) {
+        updateSyncUI('local');
+        return;
+      }
+      try {
+        updateSyncUI('connecting');
+        fbApp = initializeApp(firebaseConfig);
+        auth = getAuth(fbApp);
+        db = getFirestore(fbApp);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+        startCloudListener();
       } catch (e) {
-        return createFreshState();
+        const code = (e && e.code) ? String(e.code).replace('auth/', '') : 'auth';
+        console.warn('Cloud init fallback to local:', e);
+        updateSyncUI('error', code);
       }
     }
 
