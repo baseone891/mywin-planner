@@ -1,1 +1,1604 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MYWIN PLANNER — Obsidian Dark & Task Pool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0A0A0A;
+      color: #FFFFFF;
+      font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      touch-action: manipulation;
+      overscroll-behavior-y: none;
+    }
+
+    .safe-top {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
+    @media (max-width: 767px) {
+      input[type="text"], textarea {
+        font-size: 16px !important;
+      }
+    }
+
+    @media (max-width: 639px) {
+      #duration-popover.sheet-mode {
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        top: auto !important;
+        width: 100% !important;
+        border-radius: 20px 20px 0 0 !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-bottom: none !important;
+        padding: 16px 16px max(20px, env(safe-area-inset-bottom)) 16px !important;
+      }
+    }
+
+    .font-num {
+      font-family: 'Inter', sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .brand-logo-wrap {
+      transition: filter 0.25s ease;
+    }
+    .brand-logo-wrap:hover {
+      filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.35));
+    }
+
+    .custom-logo-img {
+      mix-blend-mode: screen;
+    }
+
+    .ring-progress {
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+    }
+
+    .ring-complete-glow {
+      filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.65));
+    }
+
+    .drop-active {
+      border-color: #FFFFFF !important;
+      background-color: #181818 !important;
+      box-shadow: 0 0 0 1px #FFFFFF, 0 0 24px rgba(255, 255, 255, 0.14);
+    }
+
+    .dark-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .dark-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .dark-scroll::-webkit-scrollbar-thumb {
+      background: #2E2E2E;
+      border-radius: 999px;
+    }
+    .dark-scroll::-webkit-scrollbar-thumb:hover {
+      background: #525252;
+    }
+
+    #toast {
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    #toast.toast-hidden {
+      opacity: 0;
+      transform: translate(-50%, 16px);
+      pointer-events: none;
+    }
+
+    @keyframes winPop {
+      0% { transform: scale(0.85); opacity: 0.4; }
+      60% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .win-badge-pop {
+      animation: winPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+    }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.82); }
+    }
+    .live-dot {
+      animation: livePulse 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0A0A0A] text-[#FFFFFF] selection:bg-white selection:text-black">
+
+  <div id="app" class="min-h-screen flex flex-col max-w-[1800px] mx-auto px-3 sm:px-5 pb-24 md:pb-10">
+
+    <!-- ヘッダー -->
+    <header class="sticky top-0 z-30 bg-[#0A0A0A]/92 backdrop-blur-md border-b border-[#262626] safe-top pb-3 -mx-3 sm:-mx-5 px-3 sm:px-5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div id="header-brand" class="brand-logo-wrap flex items-center gap-3 select-none"></div>
+
+        <div class="flex items-center gap-1 bg-[#121212] border border-[#262626] rounded-xl p-1 order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-center">
+          <button onclick="changeWeek(-1)" title="前週" class="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg text-xs font-bold text-[#A3A3A3] hover:text-white hover:bg-[#181818] transition cursor-pointer flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+            <span class="hidden sm:inline">前週</span>
+          </button>
+
+          <div class="flex items-center gap-2 px-2">
+            <span id="week-range-label" class="font-num text-xs sm:text-[13px] font-bold text-white tracking-tight">
+              ----.--.-- — ----.--.--
+            </span>
+            <button onclick="goToThisWeek()" id="btn-this-week" class="px-2.5 py-1 md:px-2 md:py-0.5 rounded-md text-[10px] font-bold bg-[#262626] text-white hover:bg-white hover:text-[#0A0A0A] transition cursor-pointer">
+              今週
+            </button>
+          </div>
+
+          <button onclick="changeWeek(1)" title="次週" class="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg text-xs font-bold text-[#A3A3A3] hover:text-white hover:bg-[#181818] transition cursor-pointer flex items-center gap-1">
+            <span class="hidden sm:inline">次週</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 order-2 lg:order-3">
+          <div class="hidden md:inline-flex items-center bg-[#121212] border border-[#262626] rounded-xl p-1">
+            <button id="mode-split-btn" onclick="setViewMode('split')" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap">
+              仕分け＋週間
+            </button>
+            <button id="mode-week-btn" onclick="setViewMode('week')" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap">
+              週間のみ
+            </button>
+            <button id="mode-focus-btn" onclick="setViewMode('focus')" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap">
+              1日集中
+            </button>
+          </div>
+
+          <button id="sound-toggle-btn" onclick="toggleSound()" title="効果音 ON/OFF" class="w-10 h-10 md:w-9 md:h-9 rounded-xl bg-[#121212] border border-[#262626] hover:border-[#666666] flex items-center justify-center text-white transition cursor-pointer shrink-0"></button>
+
+          <button id="sync-status-btn" onclick="openResetModal()" title="リアルタイム同期設定" class="flex items-center gap-1.5 h-10 md:h-9 px-2.5 rounded-xl bg-[#121212] border border-[#262626] hover:border-white text-[10px] font-extrabold font-num text-[#A3A3A3] hover:text-white transition cursor-pointer shrink-0">
+            <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-[#525252]"></span>
+            <span id="sync-label">LOCAL</span>
+          </button>
+
+          <button id="device-preview-btn" onclick="openDevicePreview('iphone')" title="iPhone / iPad の画面を確認" class="flex items-center gap-1.5 h-10 md:h-9 px-3 rounded-xl bg-white hover:bg-neutral-200 text-[#0A0A0A] text-[11px] font-extrabold transition cursor-pointer shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+              <line x1="12" y1="18" x2="12.01" y2="18" stroke-width="2.5" stroke-linecap="round"></line>
+            </svg>
+            <span class="hidden sm:inline">スマホ確認</span>
+          </button>
+
+          <button onclick="openResetModal()" title="設定・ロゴ変更・データリセット" class="w-10 h-10 md:w-9 md:h-9 rounded-xl bg-[#121212] border border-[#262626] hover:border-[#666666] flex items-center justify-center text-[#A3A3A3] hover:text-white transition cursor-pointer shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- NOW FOCUS バー -->
+    <section id="now-focus-bar" class="mt-3.5 bg-[#121212] border border-[#262626] rounded-2xl px-3.5 sm:px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3"></section>
+
+    <!-- メインコンテンツ領域 -->
+    <main id="main-content" class="flex-1 flex flex-col gap-4 mt-4"></main>
+  </div>
+
+  <!-- iPhone用 ボトムタブバー -->
+  <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-[#262626] safe-bottom px-3 pt-1.5"></nav>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast-hidden fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-white text-[#0A0A0A] px-4 py-2.5 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.65)] font-bold text-xs flex items-center gap-2.5 border border-neutral-300 whitespace-nowrap max-w-[92vw]">
+    <span class="w-1.5 h-1.5 rounded-full bg-[#0A0A0A] shrink-0"></span>
+    <span id="toast-text" class="truncate"></span>
+    <button id="toast-undo-btn" onclick="performUndo()" class="hidden ml-1 px-2 py-0.5 rounded-md bg-[#0A0A0A] text-white text-[10px] font-extrabold hover:bg-neutral-800 transition cursor-pointer shrink-0">
+      元に戻す
+    </button>
+  </div>
+
+  <!-- 設定・同期モーダル -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeResetModal()">
+    <div class="w-full max-w-md max-h-[90vh] overflow-y-auto dark-scroll bg-[#121212] border border-[#2E2E2E] rounded-2xl p-5 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-[#262626] pb-3">
+        <div>
+          <div class="text-[10px] font-bold tracking-widest text-[#737373] uppercase">SETTINGS & SYNC</div>
+          <h3 class="text-sm font-extrabold text-white mt-0.5">リアルタイム同期・設定</h3>
+        </div>
+        <button onclick="closeResetModal()" class="w-8 h-8 rounded-lg bg-[#181818] border border-[#262626] text-[#A3A3A3] hover:text-white flex items-center justify-center cursor-pointer">×</button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-[#D4D4D4]">複数デバイス・リアルタイム同期</div>
+          <span id="modal-sync-badge" class="px-2 py-0.5 rounded bg-[#181818] border border-[#2E2E2E] font-num text-[10px] font-bold text-[#A3A3A3]">接続確認中</span>
+        </div>
+        <p class="text-[11px] text-[#737373] leading-relaxed">
+          PC・iPhone・iPadで同じ「同期キー」を設定すると、タスクの追加・チェック・振り分けがリアルタイムに即時反映されます。
+        </p>
+
+        <div class="flex items-center gap-1.5">
+          <input
+            id="sync-key-input"
+            type="text"
+            placeholder="例: MW-2027"
+            class="flex-1 min-w-0 bg-[#0A0A0A] border border-[#2E2E2E] rounded-xl px-3 py-2 text-xs font-num font-bold text-white placeholder:text-[#525252] focus:outline-none focus:border-white uppercase"
+          />
+          <button onclick="applySyncKey()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-200 text-[#0A0A0A] text-xs font-extrabold transition cursor-pointer shrink-0">
+            同期開始
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button onclick="generateRandomSyncKey()" class="px-2.5 py-1.5 rounded-lg bg-[#181818] border border-[#262626] hover:border-white text-[11px] font-bold text-[#D4D4D4] hover:text-white transition cursor-pointer">
+            新しいキーを発行
+          </button>
+          <button onclick="copyCurrentSyncKey()" class="px-2.5 py-1.5 rounded-lg bg-[#181818] border border-[#262626] hover:border-white text-[11px] font-bold text-[#D4D4D4] hover:text-white transition cursor-pointer">
+            キーをコピー
+          </button>
+          <button onclick="usePrivateSync()" class="px-2.5 py-1.5 rounded-lg bg-[#0A0A0A] border border-[#262626] hover:border-[#666666] text-[11px] font-bold text-[#737373] hover:text-white transition cursor-pointer">
+            個人同期に戻す
+          </button>
+        </div>
+
+        <div class="px-3 py-2 rounded-xl bg-[#0A0A0A] border border-[#222222] flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[9px] font-bold tracking-widest text-[#666666] uppercase">YOUR USER ID</div>
+            <div id="sync-user-id-display" class="font-num text-[10px] text-[#A3A3A3] truncate select-all">-</div>
+          </div>
+          <button onclick="copyUserId()" class="px-2 py-1 rounded-md bg-[#181818] border border-[#2A2A2A] hover:border-white text-[10px] font-bold text-[#D4D4D4] cursor-pointer shrink-0">コピー</button>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 pt-3 border-t border-[#262626]">
+        <div class="text-xs font-bold text-[#D4D4D4]">ブランドロゴ（黒背景PNGをそのまま透過差し替え）</div>
+        <div class="flex items-center gap-2">
+          <label class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#181818] border border-[#2E2E2E] hover:border-white text-xs font-bold text-white text-center cursor-pointer transition">
+            画像ファイルを選択
+            <input type="file" accept="image/*" onchange="handleLogoUpload(event)" class="hidden" />
+          </label>
+          <button onclick="resetCustomLogo()" class="px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#262626] hover:border-[#666666] text-xs font-bold text-[#A3A3A3] hover:text-white cursor-pointer transition">
+            標準SVGに戻す
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 pt-3 border-t border-[#262626]">
+        <div class="text-xs font-bold text-[#D4D4D4]">タスクをまとめて追加（1行＝1タスク）</div>
+        <div class="flex items-center gap-2">
+          <select id="bulk-import-cat" class="bg-[#0A0A0A] border border-[#2E2E2E] rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none focus:border-white">
+            <option value="01">01｜INBOX</option>
+            <option value="02">02｜案件対応</option>
+            <option value="03">03｜営業活動</option>
+            <option value="04">04｜経営・事業推進</option>
+            <option value="05">05｜個人</option>
+            <option value="06">06｜アイデア</option>
+          </select>
+          <button onclick="importBulkTasksFromText()" class="flex-1 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-200 text-[#0A0A0A] text-xs font-extrabold transition cursor-pointer">
+            プールへ一括追加
+          </button>
+        </div>
+        <textarea
+          id="bulk-import-textarea"
+          rows="3"
+          placeholder="タスク1&#10;タスク2&#10;タスク3"
+          class="w-full bg-[#0A0A0A] border border-[#2E2E2E] rounded-xl p-2.5 text-xs text-white placeholder:text-[#525252] focus:outline-none focus:border-white resize-none"
+        ></textarea>
+      </div>
+
+      <div class="space-y-2.5 pt-3 border-t border-[#262626]">
+        <div class="text-xs font-bold text-[#D4D4D4]">タスクデータの管理・バックアップ</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportBackupJson()" class="px-3.5 py-2.5 rounded-xl bg-[#181818] border border-[#2E2E2E] hover:border-white text-xs font-bold text-white transition cursor-pointer text-center">
+            JSON書き出し
+          </button>
+          <label class="px-3.5 py-2.5 rounded-xl bg-[#181818] border border-[#2E2E2E] hover:border-white text-xs font-bold text-white transition cursor-pointer text-center">
+            JSON読み込み
+            <input type="file" accept="application/json" onchange="importBackupJson(event)" class="hidden" />
+          </label>
+        </div>
+        <div class="grid grid-cols-1 gap-2">
+          <button onclick="clearCurrentWeekTasks()" class="w-full px-4 py-2.5 rounded-xl bg-[#181818] border border-[#2E2E2E] hover:border-white text-left text-xs font-bold text-white transition cursor-pointer flex items-center justify-between">
+            <span>表示中の週のタスクをすべて空にする</span>
+            <span class="text-[10px] text-[#737373]">CLEAR</span>
+          </button>
+          <button onclick="resetAllToSample()" class="w-full px-4 py-2.5 rounded-xl bg-[#181818] border border-[#2E2E2E] hover:border-white text-left text-xs font-bold text-white transition cursor-pointer flex items-center justify-between">
+            <span>全データを初期サンプルに戻す</span>
+            <span class="text-[10px] text-[#737373]">RESET</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- タスク編集モーダル -->
+  <div id="edit-task-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeEditTaskModal()">
+    <div class="w-full sm:max-w-md bg-[#121212] border-t sm:border border-[#2E2E2E] rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4 safe-bottom">
+      <div class="flex items-center justify-between border-b border-[#262626] pb-3">
+        <div>
+          <div class="text-[10px] font-bold tracking-widest text-[#737373] uppercase">EDIT TASK</div>
+          <h3 class="text-sm font-extrabold text-white mt-0.5">タスクを編集</h3>
+        </div>
+        <button onclick="closeEditTaskModal()" class="w-8 h-8 rounded-lg bg-[#181818] border border-[#262626] text-[#A3A3A3] hover:text-white flex items-center justify-center cursor-pointer">×</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-[10px] font-bold tracking-widest text-[#737373] uppercase mb-1">タスク名</label>
+          <input id="edit-task-title" type="text" class="w-full bg-[#0A0A0A] border border-[#2E2E2E] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-white" />
+        </div>
+
+        <div id="edit-task-note-wrap">
+          <label id="edit-task-note-label" class="block text-[10px] font-bold tracking-widest text-[#737373] uppercase mb-1">メモ / 親案件名</label>
+          <input id="edit-task-note" type="text" placeholder="補足や案件名（任意）" class="w-full bg-[#0A0A0A] border border-[#2E2E2E] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#525252] focus:outline-none focus:border-white" />
+        </div>
+
+        <div id="edit-task-cat-wrap">
+          <label class="block text-[10px] font-bold tracking-widest text-[#737373] uppercase mb-1.5">カテゴリ</label>
+          <div id="edit-task-cat-grid" class="grid grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold tracking-widest text-[#737373] uppercase mb-1.5">概算時間</label>
+          <div id="edit-task-dur-grid" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-[#262626]">
+        <button onclick="closeEditTaskModal()" class="px-4 py-2.5 rounded-xl bg-[#181818] border border-[#262626] text-xs font-bold text-[#A3A3A3] hover:text-white transition cursor-pointer">キャンセル</button>
+        <button onclick="saveEditedTask()" class="px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-[#0A0A0A] text-xs font-extrabold transition cursor-pointer">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 概算時間ポップオーバー -->
+  <div id="duration-backdrop" onclick="closeDurationPopover()" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] sm:hidden"></div>
+  <div id="duration-popover" class="hidden fixed z-50 bg-[#121212] border border-[#3A3A3A] rounded-xl p-2 shadow-[0_14px_36px_rgba(0,0,0,0.85)] w-[216px]">
+    <div class="sm:hidden w-10 h-1 bg-[#333333] rounded-full mx-auto mb-3"></div>
+    <div class="text-[10px] font-bold tracking-widest text-[#737373] uppercase px-1.5 pb-1.5 border-b border-[#262626] mb-1.5 flex items-center justify-between">
+      <span>概算時間を選択</span>
+      <span class="font-num text-[9px]">EST.</span>
+    </div>
+    <div id="duration-popover-grid" class="grid grid-cols-2 gap-1.5 sm:gap-1"></div>
+  </div>
+
+  <!-- 端末プレビューモーダル -->
+  <div id="device-preview-modal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col p-4" onclick="if(event.target===this) closeDevicePreview()">
+    <div class="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#242424] shrink-0">
+      <div class="flex items-center gap-2.5">
+        <span class="px-2 py-0.5 rounded bg-white text-[#0A0A0A] font-num text-[10px] font-black tracking-wider">PREVIEW</span>
+        <span class="text-xs sm:text-sm font-extrabold text-white">スマホ・タブレット画面プレビュー</span>
+        <span id="device-size-label" class="font-num text-[11px] font-bold text-[#737373]">393 × 852</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-[#121212] border border-[#262626] rounded-xl p-1">
+        <button id="dev-btn-iphone" onclick="switchDevicePreset('iphone')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer">iPhone</button>
+        <button id="dev-btn-ipad-v" onclick="switchDevicePreset('ipad-v')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer">iPad 縦</button>
+        <button id="dev-btn-ipad-h" onclick="switchDevicePreset('ipad-h')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer">iPad 横</button>
+      </div>
+
+      <button onclick="closeDevicePreview()" class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-neutral-200 text-[#0A0A0A] text-xs font-extrabold transition cursor-pointer">
+        閉じる
+      </button>
+    </div>
+
+    <div id="device-stage" class="flex-1 flex items-center justify-center overflow-hidden pt-4">
+      <div id="device-bezel" class="bg-[#181818] border-[3px] border-[#333333] shadow-[0_30px_80px_rgba(0,0,0,0.85)] flex flex-col items-center transition-all duration-300 origin-center">
+        <div id="device-notch" class="w-24 h-4 bg-[#0A0A0A] rounded-full my-2 border border-[#222222] shrink-0"></div>
+        <iframe id="device-preview-iframe" class="bg-[#0A0A0A] border-0 block rounded-[28px] overflow-hidden"></iframe>
+        <div class="w-28 h-1 bg-[#404040] rounded-full my-2 shrink-0"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const STORAGE_KEY = 'mywin_planner_obsidian_v5';
+    const SYNC_KEY_STORAGE = 'mywin_planner_sync_key_v1';
+    const DAY_LABELS = ['月', '火', '水', '木', '金', '土', '日'];
+    const CLIENT_ID = `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'mywin-planner';
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCnndhlU5sLAI6dimMgTySH2gU2jLP98Sw",
+      authDomain: "mywin-planner.firebaseapp.com",
+      projectId: "mywin-planner",
+      storageBucket: "mywin-planner.firebasestorage.app",
+      messagingSenderId: "901285378227",
+      appId: "1:901285378227:web:4dc5fa1b5f3af105a9d8c6",
+      measurementId: "G-CBF9419FNH"
+    };
+
+    let firebaseConfig = DEFAULT_FIREBASE_CONFIG;
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = typeof __firebase_config === 'string'
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+      }
+    } catch (e) {
+      console.warn('Cloud config parse error, using default:', e);
+    }
+
+    let fbApp = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let activeSyncKey = '';
+    let unsubscribeSnapshot = null;
+    let isRemoteUpdating = false;
+    let syncStatus = 'local';
+
+    const CATEGORIES = [
+      { id: '01', code: '01', name: '01｜INBOX', short: 'INBOX' },
+      { id: '02', code: '02', name: '02｜案件対応', short: '案件対応' },
+      { id: '03', code: '03', name: '03｜営業活動', short: '営業活動' },
+      { id: '04', code: '04', name: '04｜経営・事業推進', short: '経営・推進' },
+      { id: '05', code: '05', name: '05｜個人', short: '個人' },
+      { id: '06', code: '06', name: '06｜アイデア', short: 'アイデア' },
+    ];
+
+    const DURATION_OPTIONS = [
+      { min: 5, label: '5分' },
+      { min: 10, label: '10分' },
+      { min: 15, label: '15分' },
+      { min: 20, label: '20分' },
+      { min: 30, label: '30分' },
+      { min: 60, label: '1時間' },
+      { min: 120, label: '2時間' },
+    ];
+
+    const draftDurations = {
+      pool: null,
+      days: [null, null, null, null, null, null, null],
+    };
+
+    function getMwMarkSVG(className = 'h-7 w-auto') {
+      return `
+        <svg class="${className}" viewBox="0 0 220 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MW Mark">
+          <path d="M8 64 L54 14 H67 L79 44 L118 17 H132 L119 49 L154 27 L149 48 L214 4 L142 64 H126 L133 44 L106 64 H91 L105 33 L64 60 L54 31 L26 64 H8 Z" fill="currentColor"/>
+        </svg>
+      `;
+    }
+
+    function getFullBrandSVG() {
+      return `
+        <div class="flex flex-col items-center leading-none">
+          ${getMwMarkSVG('h-6 sm:h-7 w-auto text-white')}
+          <span class="font-num text-[9px] sm:text-[10px] font-black italic tracking-[0.42em] text-white mt-0.5 pl-[0.42em]">MYWIN</span>
+        </div>
+      `;
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function getTodayMondayIndex() {
+      const now = new Date();
+      const dow = now.getDay();
+      return dow === 0 ? 6 : dow - 1;
+    }
+
+    function createInitialPool() {
+      return [
+        {
+          id: 'p-case-1', categoryId: '02', title: '25079 鳴滝川西町',
+          note: '期限: 2027年1月8日 / Googleドキュメントあり', duration: 60,
+          subtasks: [
+            { id: 'st-1', text: '12/3の立会い動画を見る', duration: 20 },
+            { id: 'st-2', text: '手書きメモで設計図を作り、座標を作成する', duration: 60 },
+            { id: 'st-3', text: '過去の案件から見本を持ってきて、近畿財務局と河川の図面を作成する', duration: 120 },
+            { id: 'st-4', text: '近畿財務局と河川の図面をそれぞれの担当者へ送り、修正の指示をもらう', duration: 30 },
+          ],
+        },
+        { id: 'p-case-2', categoryId: '02', title: '図面作成：鳴滝川西町', note: '関連メールあり', duration: 60, subtasks: [] },
+        { id: 'p-case-3', categoryId: '02', title: '山田様対応：北白川上終町', note: '関連メールあり', duration: 15, subtasks: [] },
+        {
+          id: 'p-case-4', categoryId: '02', title: '状況整理：紫野西藤ノ森町', note: '期限: 今日', duration: 30,
+          subtasks: [
+            { id: 'st-5', text: '現在どこまでできているかを確認する。', duration: 10 },
+            { id: 'st-6', text: '何が課題かを洗い出す。', duration: 15 },
+            { id: 'st-7', text: '次に行うべきタスクを一覧にする。', duration: 15 },
+          ],
+        },
+        { id: 'p-sales-1', categoryId: '03', title: '近鉄平田さんにアポをとる', note: '', duration: 10, subtasks: [] },
+        { id: 'p-sales-2', categoryId: '03', title: '内牧さんに西センターの方を紹介してもらう', note: '', duration: 15, subtasks: [] },
+        { id: 'p-sales-3', categoryId: '03', title: '泉さんに挨拶をする', note: '', duration: 10, subtasks: [] },
+        { id: 'p-sales-4', categoryId: '03', title: 'BNIメインプレゼンを貼る', note: '', duration: 20, subtasks: [] },
+        { id: 'p-biz-1', categoryId: '04', title: '【動画公開案内】船井総研／司法書士・土地家屋調査士事務所経営研究会（2026年10月）', note: '関連メールあり', duration: 60, subtasks: [] },
+        { id: 'p-biz-2', categoryId: '04', title: '現場車の道具整理', note: 'アクアのトランクを黒の収納ケースで整理する。', duration: 30, subtasks: [] },
+        { id: 'p-pers-1', categoryId: '05', title: 'BJ動画編集', note: '', duration: 60, subtasks: [] },
+        { id: 'p-pers-2', categoryId: '05', title: '土地家屋調査士広報コンテスト', note: '関連メールあり', duration: 30, subtasks: [] },
+        { id: 'p-idea-1', categoryId: '06', title: '見てる人に刺さる診断的な投稿', note: '診断的な投稿ネタ', duration: 30, subtasks: [] },
+        { id: 'p-idea-2', categoryId: '06', title: '【企画案】共通点シリーズ', note: '伝えたいこと・共通点の整理', duration: 30, subtasks: [] },
+        { id: 'p-idea-3', categoryId: '06', title: '【企画案】親子のエピソード企画', note: '', duration: 30, subtasks: [] },
+        { id: 'p-idea-4', categoryId: '06', title: '【技術発信】最後まで見たくなる解説動画', note: '導入フック・最後まで見てわかる構成', duration: 30, subtasks: [] },
+      ];
+    }
+
+    function createInitialWeek0() {
+      return {
+        goals: [
+          { id: 'g1', text: '鳴滝川西町・紫野西藤ノ森町の案件を進める', done: false },
+          { id: 'g2', text: '営業アポ＆紹介フォローを着実に実行する', done: false },
+          { id: 'g3', text: '今週の振り分けタスクを毎日やり切る', done: false },
+        ],
+        days: [[], [], [], [], [], [], []],
+      };
+    }
+
+    function createEmptyWeek() {
+      return {
+        goals: [
+          { id: uid('g'), text: '今週の最重要ゴール1', done: false },
+          { id: uid('g'), text: '今週の最重要ゴール2', done: false },
+          { id: uid('g'), text: '今週の最重要ゴール3', done: false },
+        ],
+        days: [[], [], [], [], [], [], []],
+      };
+    }
+
+    function createFreshState() {
+      const isMobile = window.innerWidth < 768;
+      return {
+        weekOffset: 0,
+        viewMode: isMobile ? 'focus' : 'split',
+        selectedDay: getTodayMondayIndex(),
+        activeCategory: 'ALL',
+        soundEnabled: true,
+        customLogo: null,
+        nowFocus: null,
+        pool: createInitialPool(),
+        weeks: { 0: createInitialWeek0() },
+      };
+    }
+
+    let appState = loadLocalState();
+    let undoSnapshot = null;
+    let toastTimer = null;
+    let cloudSaveTimer = null;
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createFreshState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.weeks || !Array.isArray(parsed.pool)) {
+          return createFreshState();
+        }
+        return { ...createFreshState(), ...parsed };
+      } catch (e) {
+        return createFreshState();
+      }
+    }
+
+    function getCurrentWeekData(offset = appState.weekOffset) {
+      if (!appState.weeks[offset]) {
+        appState.weeks[offset] = createEmptyWeek();
+      }
+      return appState.weeks[offset];
+    }
+
+    function saveState(skipCloud = false) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+      if (!skipCloud && db && currentUser && !isRemoteUpdating) {
+        scheduleCloudSave();
+      }
+    }
+
+    function scheduleCloudSave() {
+      updateSyncUI('saving');
+      if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(async () => {
+        try {
+          const ref = getSyncDocRef();
+          if (!ref) return;
+          await setDoc(ref, {
+            payload: JSON.stringify(appState),
+            updatedAt: Date.now(),
+            updatedBy: CLIENT_ID,
+          }, { merge: true });
+          updateSyncUI('live');
+        } catch (err) {
+          console.warn('Cloud sync write error:', err);
+          updateSyncUI('local');
+        }
+      }, 280);
+    }
+
+    function getSyncDocRef() {
+      if (!db || !currentUser) return null;
+      if (activeSyncKey) {
+        const safeKey = activeSyncKey.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase().slice(0, 32);
+        return doc(db, 'artifacts', appId, 'public', 'data', 'mywin_rooms', safeKey);
+      }
+      return doc(db, 'artifacts', appId, 'users', currentUser.uid, 'mywin_planner', 'main');
+    }
+
+    function updateSyncUI(status) {
+      syncStatus = status;
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      const badge = document.getElementById('modal-sync-badge');
+      const uidDisplay = document.getElementById('sync-user-id-display');
+
+      if (uidDisplay) uidDisplay.textContent = currentUser ? currentUser.uid : 'ローカル保存モード';
+      if (!dot || !label) return;
+
+      if (status === 'live') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-white live-dot';
+        label.textContent = activeSyncKey ? `LIVE · ${activeSyncKey}` : 'LIVE';
+        if (badge) badge.textContent = activeSyncKey ? `共有同期中 (${activeSyncKey})` : '個人クラウド同期中';
+      } else if (status === 'saving') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#A3A3A3] animate-pulse';
+        label.textContent = 'SYNCING';
+        if (badge) badge.textContent = '保存中...';
+      } else if (status === 'connecting') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#737373] animate-pulse';
+        label.textContent = 'CONNECTING';
+        if (badge) badge.textContent = '接続中...';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#525252]';
+        label.textContent = 'LOCAL';
+        if (badge) badge.textContent = 'ローカル自動保存';
+      }
+    }
+
+    function startCloudListener() {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      const ref = getSyncDocRef();
+      if (!ref) {
+        updateSyncUI('local');
+        return;
+      }
+      updateSyncUI('connecting');
+      unsubscribeSnapshot = onSnapshot(ref, (snap) => {
+        if (!snap.exists()) {
+          scheduleCloudSave();
+          return;
+        }
+        const data = snap.data();
+        if (data && data.updatedBy === CLIENT_ID) {
+          updateSyncUI('live');
+          return;
+        }
+        if (data && data.payload) {
+          try {
+            const incoming = JSON.parse(data.payload);
+            if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
+              isRemoteUpdating = true;
+              const localViewMode = appState.viewMode;
+              appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+              renderApp();
+              isRemoteUpdating = false;
+            }
+          } catch (_) {}
+        }
+        updateSyncUI('live');
+      }, () => updateSyncUI('local'));
+    }
+
+    async function initCloudSync() {
+      try { activeSyncKey = (localStorage.getItem(SYNC_KEY_STORAGE) || '').trim().toUpperCase(); } catch (_) {}
+      if (!firebaseConfig || !firebaseConfig.apiKey) {
+        updateSyncUI('local');
+        return;
+      }
+      try {
+        updateSyncUI('connecting');
+        fbApp = initializeApp(firebaseConfig);
+        auth = getAuth(fbApp);
+        db = getFirestore(fbApp);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+        startCloudListener();
+      } catch (e) {
+        console.warn('Cloud init fallback to local:', e);
+        updateSyncUI('local');
+      }
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          const incoming = JSON.parse(e.newValue);
+          if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
+            const localViewMode = appState.viewMode;
+            appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
+            renderApp();
+          }
+        } catch (_) {}
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCategory(catId) {
+      return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[0];
+    }
+
+    function formatDuration(min) {
+      if (!min || min <= 0) return '';
+      if (min < 60) return `${min}分`;
+      const h = Math.floor(min / 60);
+      const m = min % 60;
+      return m === 0 ? `${h}時間` : `${h}時間${m}分`;
+    }
+
+    function getWeekDates(weekOffset) {
+      const now = new Date();
+      const todayDow = now.getDay();
+      const diffToMonday = todayDow === 0 ? -6 : 1 - todayDow;
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + weekOffset * 7);
+      const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+      const dates = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+        dates.push({
+          year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(),
+          label: `${d.getMonth() + 1}/${d.getDate()}`, dow: DAY_LABELS[i],
+          fullLabel: `${d.getMonth() + 1}/${d.getDate()}（${DAY_LABELS[i]}）`,
+          isToday: key === todayKey,
+        });
+      }
+      const fmt = (d) => `${d.year}.${String(d.month).padStart(2, '0')}.${String(d.day).padStart(2, '0')}`;
+      return { dates, rangeText: `${fmt(dates[0])} — ${fmt(dates[6])}` };
+    }
+
+    function calcWeekStats(wd) {
+      let totalPlanned = 0, totalDone = 0, totalMinutes = 0, remainingMinutes = 0;
+      const dayStats = wd.days.map((tasks) => {
+        const planned = tasks.length;
+        const done = tasks.filter((t) => t.done).length;
+        const pct = planned === 0 ? 0 : Math.round((done / planned) * 100);
+        const dayTotalMin = tasks.reduce((acc, t) => acc + (Number(t.duration) || 0), 0);
+        const dayRemMin = tasks.filter((t) => !t.done).reduce((acc, t) => acc + (Number(t.duration) || 0), 0);
+        totalPlanned += planned; totalDone += done; totalMinutes += dayTotalMin; remainingMinutes += dayRemMin;
+        return { planned, done, pct, totalMin: dayTotalMin, remMin: dayRemMin };
+      });
+      const overallPct = totalPlanned === 0 ? 0 : Math.round((totalDone / totalPlanned) * 100);
+      const goalsDone = wd.goals.filter((g) => g.done).length;
+      const maxPlanned = Math.max(4, ...dayStats.map((d) => d.planned));
+      return { totalPlanned, totalDone, overallPct, goalsDone, totalMinutes, remainingMinutes, dayStats, maxPlanned };
+    }
+
+    function copyToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function captureUndo() {
+      try { undoSnapshot = JSON.stringify(appState); } catch (_) { undoSnapshot = null; }
+    }
+
+    function showToast(msg, allowUndo = false) {
+      const toast = document.getElementById('toast');
+      const textEl = document.getElementById('toast-text');
+      const undoBtn = document.getElementById('toast-undo-btn');
+      if (!toast || !textEl) return;
+      textEl.textContent = msg;
+      if (undoBtn) {
+        if (allowUndo && undoSnapshot) undoBtn.classList.remove('hidden');
+        else undoBtn.classList.add('hidden');
+      }
+      toast.classList.remove('toast-hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('toast-hidden'), allowUndo ? 4500 : 2400);
+    }
+
+    window.performUndo = function () {
+      if (!undoSnapshot) return;
+      try {
+        appState = JSON.parse(undoSnapshot);
+        undoSnapshot = null;
+        saveState(); renderApp();
+        showToast('直前の操作を元に戻しました');
+      } catch (_) {}
+    };
+
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playCheckSound() {
+      if (!appState.soundEnabled) return;
+      const ctx = getAudioCtx(); if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now); osc.stop(now + 0.15);
+    }
+
+    function playWinChord() {
+      if (!appState.soundEnabled) return;
+      const ctx = getAudioCtx(); if (!ctx) return;
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+        gain.gain.linearRampToValueAtTime(0.075, now + idx * 0.055 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.45);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + idx * 0.055); osc.stop(now + idx * 0.055 + 0.48);
+      });
+    }
+
+    const timer = { totalSec: 15 * 60, remainSec: 15 * 60, running: false, intervalId: null };
+    function formatTimer(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+    function pauseTimerInternal() {
+      timer.running = false;
+      if (timer.intervalId) { clearInterval(timer.intervalId); timer.intervalId = null; }
+    }
+    window.setTimerPreset = function (minutes) {
+      pauseTimerInternal(); timer.totalSec = minutes * 60; timer.remainSec = minutes * 60; renderNowFocusBar();
+    };
+    window.toggleTimer = function () {
+      if (timer.running) { pauseTimerInternal(); renderNowFocusBar(); return; }
+      if (timer.remainSec <= 0) timer.remainSec = timer.totalSec;
+      timer.running = true;
+      timer.intervalId = setInterval(() => {
+        timer.remainSec -= 1;
+        if (timer.remainSec <= 0) {
+          timer.remainSec = 0; pauseTimerInternal(); playWinChord(); showToast('タイマー完了！ナイス集中！');
+        }
+        const disp = document.getElementById('timer-display');
+        if (disp) disp.textContent = formatTimer(timer.remainSec);
+        if (!timer.running) renderNowFocusBar();
+      }, 1000);
+      renderNowFocusBar();
+    };
+    window.resetTimer = function () { pauseTimerInternal(); timer.remainSec = timer.totalSec; renderNowFocusBar(); };
+
+    window.changeWeek = function (delta) { appState.weekOffset += delta; saveState(); renderApp(); };
+    window.goToThisWeek = function () { appState.weekOffset = 0; appState.selectedDay = getTodayMondayIndex(); saveState(); renderApp(); };
+    window.setViewMode = function (mode) { appState.viewMode = mode; saveState(); renderApp(); };
+    window.selectFocusDay = function (dayIndex) { appState.selectedDay = dayIndex; saveState(); renderApp(); };
+    window.setActiveCategory = function (catId) { appState.activeCategory = catId; saveState(); renderApp(); };
+    window.toggleSound = function () {
+      appState.soundEnabled = !appState.soundEnabled; saveState(); renderHeader();
+      if (appState.soundEnabled) playCheckSound();
+      showToast(appState.soundEnabled ? '効果音 ON' : '効果音 OFF');
+    };
+
+    window.openResetModal = function () {
+      const input = document.getElementById('sync-key-input');
+      if (input) input.value = activeSyncKey;
+      updateSyncUI(syncStatus);
+      document.getElementById('reset-modal')?.classList.remove('hidden');
+    };
+    window.closeResetModal = function () { document.getElementById('reset-modal')?.classList.add('hidden'); };
+
+    window.applySyncKey = function () {
+      const input = document.getElementById('sync-key-input');
+      if (!input) return;
+      const val = input.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!val) { showToast('同期キーを入力してください'); return; }
+      activeSyncKey = val; input.value = val;
+      try { localStorage.setItem(SYNC_KEY_STORAGE, val); } catch (_) {}
+      if (db && currentUser) { startCloudListener(); showToast(`同期キー「${val}」で接続しました`); }
+      else { updateSyncUI('local'); showToast(`キー「${val}」を保存しました`); }
+    };
+    window.generateRandomSyncKey = function () {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'MW-';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      const input = document.getElementById('sync-key-input');
+      if (input) input.value = code;
+      window.applySyncKey();
+    };
+    window.copyCurrentSyncKey = function () {
+      const key = activeSyncKey || (document.getElementById('sync-key-input')?.value || '').trim();
+      if (!key) { showToast('コピーする同期キーがありません'); return; }
+      copyToClipboard(key); showToast(`同期キー「${key}」をコピーしました`);
+    };
+    window.usePrivateSync = function () {
+      activeSyncKey = '';
+      try { localStorage.removeItem(SYNC_KEY_STORAGE); } catch (_) {}
+      const input = document.getElementById('sync-key-input');
+      if (input) input.value = '';
+      if (db && currentUser) { startCloudListener(); showToast('個人クラウド同期に戻しました'); }
+      else { updateSyncUI('local'); showToast('ローカル保存モードに戻しました'); }
+    };
+    window.copyUserId = function () {
+      if (!currentUser) { showToast('ユーザーIDは未発行です'); return; }
+      copyToClipboard(currentUser.uid); showToast('ユーザーIDをコピーしました');
+    };
+
+    window.handleLogoUpload = function (e) {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { appState.customLogo = reader.result; saveState(); renderHeader(); showToast('カスタムロゴを適用しました'); };
+      reader.readAsDataURL(file); e.target.value = '';
+    };
+    window.resetCustomLogo = function () { appState.customLogo = null; saveState(); renderHeader(); showToast('標準SVGロゴに戻しました'); };
+
+    window.exportBackupJson = function () {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `mywin_planner_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+      showToast('JSONバックアップを書き出しました');
+    };
+    window.importBackupJson = function (e) {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !parsed.weeks || !Array.isArray(parsed.pool)) { showToast('形式が正しくありません'); return; }
+          captureUndo(); appState = { ...createFreshState(), ...parsed };
+          saveState(); closeResetModal(); renderApp(); showToast('バックアップを読み込みました', true);
+        } catch (_) { showToast('読み込みに失敗しました'); }
+      };
+      reader.readAsText(file); e.target.value = '';
+    };
+    window.clearCurrentWeekTasks = function () {
+      captureUndo();
+      const wd = getCurrentWeekData();
+      wd.days = [[], [], [], [], [], [], []];
+      if (appState.nowFocus && appState.nowFocus.weekOffset === appState.weekOffset) appState.nowFocus = null;
+      saveState(); closeResetModal(); renderApp(); showToast('表示中の週のタスクを空にしました', true);
+    };
+    window.resetAllToSample = function () {
+      captureUndo();
+      const keepLogo = appState.customLogo;
+      appState = createFreshState(); appState.customLogo = keepLogo;
+      saveState(); closeResetModal(); renderApp(); showToast('初期状態に復元しました', true);
+    };
+    window.importBulkTasksFromText = function () {
+      const catEl = document.getElementById('bulk-import-cat');
+      const taEl = document.getElementById('bulk-import-textarea');
+      if (!catEl || !taEl) return;
+      const lines = taEl.value.split(/\r?\n/).map((l) => l.replace(/^[\s・\-\*☐☑✓]+/, '').trim()).filter(Boolean);
+      if (!lines.length) { showToast('1行以上入力してください'); return; }
+      captureUndo();
+      const catId = catEl.value || '01';
+      lines.reverse().forEach((title) => appState.pool.unshift({ id: uid('pool'), categoryId: catId, title, note: '', duration: null, subtasks: [] }));
+      taEl.value = ''; appState.activeCategory = catId;
+      saveState(); closeResetModal(); renderApp(); showToast(`${lines.length}件を追加しました`, true);
+    };
+
+    window.toggleGoal = function (idx) {
+      const wd = getCurrentWeekData(); if (!wd.goals[idx]) return;
+      wd.goals[idx].done = !wd.goals[idx].done;
+      if (wd.goals[idx].done) playCheckSound();
+      saveState(); renderApp();
+    };
+    window.editGoal = function (idx, val) {
+      const wd = getCurrentWeekData(); if (!wd.goals[idx]) return;
+      wd.goals[idx].text = val.trim() || wd.goals[idx].text; saveState();
+    };
+    window.addPoolTask = function (inputId) {
+      const input = document.getElementById(inputId); if (!input) return;
+      const title = input.value.trim(); if (!title) return;
+      const catId = appState.activeCategory === 'ALL' ? '01' : appState.activeCategory;
+      appState.pool.unshift({ id: uid('pool'), categoryId: catId, title, note: '', duration: draftDurations.pool, subtasks: [] });
+      input.value = ''; draftDurations.pool = null; saveState(); renderApp(); showToast('プールに追加しました');
+    };
+    window.addSubtask = function (poolId, inputEl) {
+      const text = inputEl.value.trim(); if (!text) return;
+      const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
+      parent.subtasks.push({ id: uid('st'), text, duration: null });
+      inputEl.value = ''; saveState(); renderApp();
+    };
+    window.deletePoolTask = function (poolId) {
+      captureUndo(); appState.pool = appState.pool.filter((p) => p.id !== poolId);
+      saveState(); renderApp(); showToast('プールから削除しました', true);
+    };
+    window.deleteSubtask = function (poolId, subId) {
+      captureUndo();
+      const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
+      parent.subtasks = parent.subtasks.filter((s) => s.id !== subId);
+      saveState(); renderApp(); showToast('子タスクを削除しました', true);
+    };
+    window.assignPoolToDay = function (poolId, dayIndex) {
+      const idx = appState.pool.findIndex((p) => p.id === poolId); if (idx === -1) return;
+      const [item] = appState.pool.splice(idx, 1);
+      getCurrentWeekData().days[dayIndex].unshift({
+        id: uid('task'), text: item.title, parentTitle: item.note || '',
+        categoryId: item.categoryId, duration: item.duration || null, done: false,
+      });
+      playCheckSound(); saveState(); renderApp(); showToast(`${DAY_LABELS[dayIndex]}曜日に振り分けました`);
+    };
+    window.assignSubtaskToDay = function (poolId, subId, dayIndex) {
+      const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
+      const sIdx = parent.subtasks.findIndex((s) => s.id === subId); if (sIdx === -1) return;
+      const [sub] = parent.subtasks.splice(sIdx, 1);
+      getCurrentWeekData().days[dayIndex].unshift({
+        id: uid('task'), text: sub.text, parentTitle: parent.title,
+        categoryId: parent.categoryId, duration: sub.duration || null, done: false,
+      });
+      playCheckSound(); saveState(); renderApp(); showToast(`子タスクを${DAY_LABELS[dayIndex]}曜日に振り分けました`);
+    };
+    window.addDayTask = function (dayIndex, inputId) {
+      const input = document.getElementById(inputId); if (!input) return;
+      const text = input.value.trim(); if (!text) return;
+      getCurrentWeekData().days[dayIndex].unshift({
+        id: uid('task'), text, parentTitle: '', categoryId: '01',
+        duration: draftDurations.days[dayIndex] || null, done: false,
+      });
+      input.value = ''; draftDurations.days[dayIndex] = null; saveState(); renderApp();
+    };
+    window.toggleDayTask = function (dayIndex, taskId) {
+      const wd = getCurrentWeekData(); const tasks = wd.days[dayIndex];
+      const task = tasks.find((t) => t.id === taskId); if (!task) return;
+      const wasAllDone = tasks.length > 0 && tasks.every((t) => t.done);
+      task.done = !task.done;
+      const isNowAllDone = tasks.length > 0 && tasks.every((t) => t.done);
+      if (task.done) {
+        if (!wasAllDone && isNowAllDone) { playWinChord(); showToast(`${DAY_LABELS[dayIndex]}曜日 100% WIN 達成！`); }
+        else playCheckSound();
+      }
+      if (task.done && appState.nowFocus && appState.nowFocus.taskId === taskId) { appState.nowFocus = null; pauseTimerInternal(); }
+      saveState(); renderApp();
+    };
+    window.deleteDayTask = function (dayIndex, taskId) {
+      captureUndo(); const wd = getCurrentWeekData();
+      wd.days[dayIndex] = wd.days[dayIndex].filter((t) => t.id !== taskId);
+      if (appState.nowFocus && appState.nowFocus.taskId === taskId) appState.nowFocus = null;
+      saveState(); renderApp(); showToast('タスクを削除しました', true);
+    };
+    window.moveTaskToNextDay = function (dayIndex, taskId) {
+      const wd = getCurrentWeekData(); const idx = wd.days[dayIndex].findIndex((t) => t.id === taskId); if (idx === -1) return;
+      const [task] = wd.days[dayIndex].splice(idx, 1);
+      if (dayIndex < 6) { wd.days[dayIndex + 1].unshift(task); showToast(`${DAY_LABELS[dayIndex + 1]}曜日へ送りました`); }
+      else { getCurrentWeekData(appState.weekOffset + 1).days[0].unshift(task); showToast('次週の月曜日へ送りました'); }
+      if (appState.nowFocus && appState.nowFocus.taskId === taskId) appState.nowFocus = null;
+      saveState(); renderApp();
+    };
+    window.moveAllIncompleteToNextDay = function (dayIndex) {
+      const wd = getCurrentWeekData(); const incomplete = wd.days[dayIndex].filter((t) => !t.done);
+      if (!incomplete.length) { showToast('未完了のタスクはありません'); return; }
+      captureUndo(); wd.days[dayIndex] = wd.days[dayIndex].filter((t) => t.done);
+      if (dayIndex < 6) { wd.days[dayIndex + 1] = [...incomplete, ...wd.days[dayIndex + 1]]; showToast(`未完了 ${incomplete.length}件を${DAY_LABELS[dayIndex + 1]}曜日へ移動`, true); }
+      else { const nw = getCurrentWeekData(appState.weekOffset + 1); nw.days[0] = [...incomplete, ...nw.days[0]]; showToast(`未完了 ${incomplete.length}件を次週月曜へ移動`, true); }
+      saveState(); renderApp();
+    };
+    window.returnTaskToPool = function (dayIndex, taskId) {
+      const wd = getCurrentWeekData(); const idx = wd.days[dayIndex].findIndex((t) => t.id === taskId); if (idx === -1) return;
+      const [task] = wd.days[dayIndex].splice(idx, 1);
+      appState.pool.unshift({ id: uid('pool'), categoryId: task.categoryId || '01', title: task.text, note: task.parentTitle || '', duration: task.duration || null, subtasks: [] });
+      if (appState.nowFocus && appState.nowFocus.taskId === taskId) appState.nowFocus = null;
+      saveState(); renderApp(); showToast('タスクプールに戻しました');
+    };
+    window.pinNowFocus = function (dayIndex, taskId) {
+      const wd = getCurrentWeekData(); const task = wd.days[dayIndex]?.find((t) => t.id === taskId); if (!task) return;
+      const isSame = appState.nowFocus && appState.nowFocus.taskId === taskId;
+      if (isSame) { appState.nowFocus = null; pauseTimerInternal(); showToast('NOW FOCUS を解除しました'); }
+      else {
+        appState.nowFocus = { weekOffset: appState.weekOffset, dayIndex, taskId };
+        if (task.duration) { pauseTimerInternal(); timer.totalSec = task.duration * 60; timer.remainSec = task.duration * 60; }
+        showToast('NOW FOCUS に固定しました');
+      }
+      saveState(); renderApp();
+    };
+    window.clearNowFocus = function () { appState.nowFocus = null; pauseTimerInternal(); saveState(); renderApp(); };
+
+    let durationTarget = null;
+    window.openDurationPicker = function (event, targetType, a, b) {
+      event.stopPropagation(); durationTarget = { targetType, a, b };
+      const grid = document.getElementById('duration-popover-grid');
+      const pop = document.getElementById('duration-popover');
+      const backdrop = document.getElementById('duration-backdrop');
+      if (!grid || !pop) return;
+      grid.innerHTML = [
+        ...DURATION_OPTIONS.map((opt) => `<button onclick="selectDuration(${opt.min})" class="py-2 sm:py-1.5 px-2 rounded-lg font-num text-xs font-bold bg-[#181818] text-[#D4D4D4] hover:bg-white hover:text-[#0A0A0A] border border-[#262626] cursor-pointer transition">${opt.label}</button>`),
+        `<button onclick="selectDuration(null)" class="py-2 sm:py-1.5 px-2 rounded-lg text-xs font-bold bg-[#0A0A0A] text-[#737373] hover:text-white border border-[#262626] cursor-pointer transition">未設定</button>`,
+      ].join('');
+      pop.classList.remove('hidden');
+      if (window.innerWidth < 640) { pop.classList.add('sheet-mode'); backdrop?.classList.remove('hidden'); }
+      else {
+        pop.classList.remove('sheet-mode'); backdrop?.classList.add('hidden');
+        const rect = event.currentTarget.getBoundingClientRect();
+        pop.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - 228))}px`;
+        pop.style.top = `${Math.max(12, Math.min(rect.bottom + 6, window.innerHeight - 232))}px`;
+      }
+    };
+    window.selectDuration = function (minutes) {
+      if (!durationTarget) return;
+      const { targetType, a, b } = durationTarget;
+      if (targetType === 'pool') { const p = appState.pool.find((x) => x.id === a); if (p) p.duration = minutes; }
+      else if (targetType === 'subtask') { const p = appState.pool.find((x) => x.id === a); const s = p?.subtasks.find((x) => x.id === b); if (s) s.duration = minutes; }
+      else if (targetType === 'dayTask') { const t = getCurrentWeekData().days[a]?.find((x) => x.id === b); if (t) t.duration = minutes; }
+      else if (targetType === 'draftPool') draftDurations.pool = minutes;
+      else if (targetType === 'draftDay') draftDurations.days[a] = minutes;
+      closeDurationPopover(); saveState(); renderApp();
+    };
+    window.closeDurationPopover = function () {
+      document.getElementById('duration-popover')?.classList.add('hidden');
+      document.getElementById('duration-backdrop')?.classList.add('hidden');
+      durationTarget = null;
+    };
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('duration-popover');
+      if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target)) closeDurationPopover();
+    });
+
+    let editTarget = null, editDraftCat = '01', editDraftDur = null;
+    window.openEditTaskModal = function (type, a, b) {
+      editTarget = { type, a, b };
+      const titleInput = document.getElementById('edit-task-title');
+      const noteInput = document.getElementById('edit-task-note');
+      const noteWrap = document.getElementById('edit-task-note-wrap');
+      const catWrap = document.getElementById('edit-task-cat-wrap');
+      if (type === 'pool') {
+        const p = appState.pool.find((x) => x.id === a); if (!p) return;
+        titleInput.value = p.title; noteInput.value = p.note || ''; editDraftCat = p.categoryId || '01'; editDraftDur = p.duration || null;
+        noteWrap.classList.remove('hidden'); catWrap.classList.remove('hidden');
+      } else if (type === 'subtask') {
+        const p = appState.pool.find((x) => x.id === a); const s = p?.subtasks.find((x) => x.id === b); if (!s) return;
+        titleInput.value = s.text; noteInput.value = ''; editDraftCat = p.categoryId || '01'; editDraftDur = s.duration || null;
+        noteWrap.classList.add('hidden'); catWrap.classList.add('hidden');
+      } else if (type === 'dayTask') {
+        const t = getCurrentWeekData().days[a]?.find((x) => x.id === b); if (!t) return;
+        titleInput.value = t.text; noteInput.value = t.parentTitle || ''; editDraftCat = t.categoryId || '01'; editDraftDur = t.duration || null;
+        noteWrap.classList.remove('hidden'); catWrap.classList.remove('hidden');
+      }
+      renderEditModalPickers();
+      document.getElementById('edit-task-modal')?.classList.remove('hidden');
+    };
+    function renderEditModalPickers() {
+      const catGrid = document.getElementById('edit-task-cat-grid');
+      const durGrid = document.getElementById('edit-task-dur-grid');
+      if (catGrid) catGrid.innerHTML = CATEGORIES.map((c) => `<button type="button" onclick="selectEditCat('${c.id}')" class="px-2 py-2 rounded-xl text-[11px] font-bold cursor-pointer ${editDraftCat === c.id ? 'bg-white text-[#0A0A0A]' : 'bg-[#0A0A0A] text-[#A3A3A3] border border-[#262626]'}">${c.code} ${c.short}</button>`).join('');
+      if (durGrid) durGrid.innerHTML = [...DURATION_OPTIONS.map((opt) => `<button type="button" onclick="selectEditDur(${opt.min})" class="py-2 rounded-xl font-num text-xs font-bold cursor-pointer ${editDraftDur === opt.min ? 'bg-white text-[#0A0A0A]' : 'bg-[#0A0A0A] text-[#A3A3A3] border border-[#262626]'}">${opt.label}</button>`), `<button type="button" onclick="selectEditDur(null)" class="py-2 rounded-xl text-xs font-bold cursor-pointer ${!editDraftDur ? 'bg-white text-[#0A0A0A]' : 'bg-[#0A0A0A] text-[#737373] border border-[#262626]'}">なし</button>`].join('');
+    }
+    window.selectEditCat = (id) => { editDraftCat = id; renderEditModalPickers(); };
+    window.selectEditDur = (m) => { editDraftDur = m; renderEditModalPickers(); };
+    window.saveEditedTask = function () {
+      if (!editTarget) return;
+      const title = (document.getElementById('edit-task-title')?.value || '').trim();
+      const note = (document.getElementById('edit-task-note')?.value || '').trim();
+      if (!title) { showToast('タスク名を入力してください'); return; }
+      const { type, a, b } = editTarget;
+      if (type === 'pool') { const p = appState.pool.find((x) => x.id === a); if (p) { p.title = title; p.note = note; p.categoryId = editDraftCat; p.duration = editDraftDur; } }
+      else if (type === 'subtask') { const p = appState.pool.find((x) => x.id === a); const s = p?.subtasks.find((x) => x.id === b); if (s) { s.text = title; s.duration = editDraftDur; } }
+      else if (type === 'dayTask') { const t = getCurrentWeekData().days[a]?.find((x) => x.id === b); if (t) { t.text = title; t.parentTitle = note; t.categoryId = editDraftCat; t.duration = editDraftDur; } }
+      closeEditTaskModal(); saveState(); renderApp(); showToast('タスクを更新しました');
+    };
+    window.closeEditTaskModal = () => { document.getElementById('edit-task-modal')?.classList.add('hidden'); editTarget = null; };
+
+    let dragPayload = null;
+    window.onDragStartPool = (e, poolId) => { dragPayload = { source: 'pool', poolId }; e.dataTransfer.effectAllowed = 'move'; };
+    window.onDragStartSubtask = (e, poolId, subId) => { e.stopPropagation(); dragPayload = { source: 'subtask', poolId, subId }; e.dataTransfer.effectAllowed = 'move'; };
+    window.onDragStartDayTask = (e, dayIndex, taskId) => { dragPayload = { source: 'day', dayIndex, taskId }; e.dataTransfer.effectAllowed = 'move'; };
+    window.onDragOverDropZone = (e) => { e.preventDefault(); e.currentTarget.classList.add('drop-active'); };
+    window.onDragLeaveDropZone = (e) => { e.currentTarget.classList.remove('drop-active'); };
+    window.onDropToDay = (e, targetDayIndex) => {
+      e.preventDefault(); e.currentTarget.classList.remove('drop-active'); if (!dragPayload) return;
+      if (dragPayload.source === 'pool') window.assignPoolToDay(dragPayload.poolId, targetDayIndex);
+      else if (dragPayload.source === 'subtask') window.assignSubtaskToDay(dragPayload.poolId, dragPayload.subId, targetDayIndex);
+      else if (dragPayload.source === 'day' && dragPayload.dayIndex !== targetDayIndex) {
+        const wd = getCurrentWeekData(); const idx = wd.days[dragPayload.dayIndex].findIndex((t) => t.id === dragPayload.taskId);
+        if (idx !== -1) { const [moved] = wd.days[dragPayload.dayIndex].splice(idx, 1); wd.days[targetDayIndex].unshift(moved); saveState(); renderApp(); showToast(`${DAY_LABELS[targetDayIndex]}曜日へ移動しました`); }
+      }
+      dragPayload = null;
+    };
+    window.onDropToPool = (e) => {
+      e.preventDefault(); e.currentTarget.classList.remove('drop-active');
+      if (dragPayload?.source === 'day') window.returnTaskToPool(dragPayload.dayIndex, dragPayload.taskId);
+      dragPayload = null;
+    };
+
+    const DEVICE_PRESETS = {
+      'iphone': { w: 393, h: 852, label: '393 × 852', radius: '44px', notch: true },
+      'ipad-v': { w: 768, h: 1024, label: '768 × 1024', radius: '30px', notch: false },
+      'ipad-h': { w: 1024, h: 768, label: '1024 × 768', radius: '30px', notch: false },
+    };
+    window.openDevicePreview = (preset = 'iphone') => { document.getElementById('device-preview-modal')?.classList.remove('hidden'); window.switchDevicePreset(preset); };
+    window.switchDevicePreset = (preset) => {
+      const cfg = DEVICE_PRESETS[preset] || DEVICE_PRESETS.iphone;
+      const stage = document.getElementById('device-stage'), bezel = document.getElementById('device-bezel'), iframe = document.getElementById('device-preview-iframe');
+      const notch = document.getElementById('device-notch'), sizeLabel = document.getElementById('device-size-label');
+      ['iphone', 'ipad-v', 'ipad-h'].forEach((id) => {
+        const btn = document.getElementById(`dev-btn-${id}`); if (!btn) return;
+        btn.className = id === preset ? 'px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer bg-white text-[#0A0A0A]' : 'px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer text-[#A3A3A3] hover:text-white';
+      });
+      if (sizeLabel) sizeLabel.textContent = cfg.label;
+      if (notch) notch.style.display = cfg.notch ? 'block' : 'none';
+      iframe.style.width = `${cfg.w}px`; iframe.style.height = `${cfg.h}px`;
+      bezel.style.borderRadius = cfg.radius; bezel.style.padding = '10px 10px 6px 10px';
+      const scale = Math.min(1, ((stage?.clientWidth || window.innerWidth) - 64) / (cfg.w + 26), ((stage?.clientHeight || window.innerHeight - 140) - 64) / (cfg.h + 56));
+      bezel.style.transform = `scale(${scale.toFixed(3)})`;
+      if (window.location.protocol.startsWith('http')) iframe.src = window.location.href;
+      else {
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelector('#device-preview-modal')?.classList.add('hidden');
+        iframe.srcdoc = '<!DOCTYPE html>\n' + clone.outerHTML;
+      }
+    };
+    window.closeDevicePreview = () => {
+      document.getElementById('device-preview-modal')?.classList.add('hidden');
+      const iframe = document.getElementById('device-preview-iframe');
+      if (iframe) { iframe.src = 'about:blank'; iframe.removeAttribute('srcdoc'); }
+      appState = loadLocalState(); renderApp();
+    };
+
+    function buildDonutSVG(pct, size = 76, stroke = 6, isWin = false) {
+      const r = (size - stroke) / 2, circ = 2 * Math.PI * r, offset = circ - (pct / 100) * circ;
+      return `
+        <div class="relative inline-flex items-center justify-center shrink-0" style="width:${size}px;height:${size}px;">
+          <svg width="${size}" height="${size}" class="-rotate-90 overflow-visible">
+            <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#222222" stroke-width="${stroke}" />
+            <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${pct > 0 ? '#FFFFFF' : '#2E2E2E'}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" class="ring-progress ${isWin ? 'ring-complete-glow' : ''}" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <span class="font-num font-black leading-none text-white" style="font-size:${size >= 110 ? 28 : size >= 70 ? 17 : 13}px">${pct}<span class="text-[10px] font-bold text-[#737373]">%</span></span>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildMiniBarChartHTML(stats) {
+      return `
+        <div class="flex items-end gap-1.5 h-11 pt-1">
+          ${stats.dayStats.map((d, i) => {
+            const pH = Math.max(4, Math.round((d.planned / stats.maxPlanned) * 34));
+            const dH = Math.max(0, Math.round((d.done / stats.maxPlanned) * 34));
+            return `
+              <div class="flex-1 flex flex-col items-center gap-1" title="${DAY_LABELS[i]}: 完了 ${d.done}/${d.planned}件">
+                <div class="w-full flex items-end justify-center gap-[2px] h-[34px]">
+                  <div class="w-1.5 rounded-t bg-[#2A2A2A]" style="height:${pH}px"></div>
+                  <div class="w-1.5 rounded-t bg-white transition-all duration-300" style="height:${dH}px"></div>
+                </div>
+                <span class="text-[9px] font-bold text-[#737373]">${DAY_LABELS[i]}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderHeader() {
+      const brandEl = document.getElementById('header-brand');
+      if (brandEl) {
+        const logoHTML = appState.customLogo ? `<img src="${appState.customLogo}" alt="MYWIN Logo" class="h-9 sm:h-10 w-auto object-contain custom-logo-img" />` : getFullBrandSVG();
+        brandEl.innerHTML = `${logoHTML}<div class="w-px h-7 bg-[#2A2A2A]"></div><div class="flex flex-col leading-none"><span class="font-num text-[11px] sm:text-xs font-extrabold tracking-[0.26em] text-[#D4D4D4]">PLANNER</span><span class="font-num text-[9px] font-semibold tracking-widest text-[#666666] mt-1">OBSIDIAN EDITION</span></div>`;
+      }
+      const { rangeText } = getWeekDates(appState.weekOffset);
+      const rangeEl = document.getElementById('week-range-label'); if (rangeEl) rangeEl.textContent = rangeText;
+      const btn = document.getElementById('btn-this-week');
+      if (btn) btn.className = appState.weekOffset === 0 ? 'px-2.5 py-1 md:px-2 md:py-0.5 rounded-md text-[10px] font-bold bg-white text-[#0A0A0A] cursor-pointer' : 'px-2.5 py-1 md:px-2 md:py-0.5 rounded-md text-[10px] font-bold bg-[#262626] text-white hover:bg-white hover:text-[#0A0A0A] cursor-pointer';
+      ['split', 'week', 'focus'].forEach((m) => {
+        const mb = document.getElementById(`mode-${m}-btn`);
+        if (mb) mb.className = appState.viewMode === m ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap bg-white text-[#0A0A0A]' : 'px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap text-[#A3A3A3] hover:text-white';
+      });
+      const sb = document.getElementById('sound-toggle-btn');
+      if (sb) sb.innerHTML = appState.soundEnabled
+        ? `<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`
+        : `<svg class="w-4 h-4 text-[#525252]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+    }
+
+    function renderNowFocusBar() {
+      const bar = document.getElementById('now-focus-bar'); if (!bar) return;
+      let pinnedTask = null, pinnedDayIdx = null;
+      if (appState.nowFocus) {
+        const wd = getCurrentWeekData(appState.nowFocus.weekOffset);
+        const t = wd.days[appState.nowFocus.dayIndex]?.find((x) => x.id === appState.nowFocus.taskId);
+        if (t) { pinnedTask = t; pinnedDayIdx = appState.nowFocus.dayIndex; }
+      }
+      bar.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <span class="px-2 py-1 rounded-md bg-white text-[#0A0A0A] font-num text-[10px] font-black tracking-wider shrink-0">NOW FOCUS</span>
+          ${pinnedTask ? `
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <button onclick="toggleDayTask(${pinnedDayIdx}, '${pinnedTask.id}')" class="w-5 h-5 rounded-md border border-white/60 hover:bg-white hover:text-black flex items-center justify-center shrink-0 cursor-pointer"></button>
+              <div class="min-w-0"><div class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(pinnedTask.text)}</div></div>
+              <button onclick="clearNowFocus()" class="ml-auto px-2 py-1 rounded-lg bg-[#181818] border border-[#2A2A2A] text-[10px] font-bold text-[#A3A3A3] hover:text-white cursor-pointer shrink-0">解除</button>
+            </div>
+          ` : `<div class="text-xs text-[#737373] truncate">タスクの <span class="text-white font-bold">◎</span> を押すと、ここに1つだけ固定して集中できます</div>`}
+        </div>
+        <div class="flex items-center justify-between lg:justify-end gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#222222] shrink-0">
+          <div class="flex items-center gap-1">
+            ${[5, 15, 25].map((m) => `<button onclick="setTimerPreset(${m})" class="px-2 py-1 rounded-lg font-num text-[11px] font-bold cursor-pointer ${timer.totalSec === m * 60 ? 'bg-[#262626] text-white border border-[#444444]' : 'bg-[#0A0A0A] text-[#737373] hover:text-white border border-[#222222]'}">${m}m</button>`).join('')}
+          </div>
+          <div id="timer-display" class="font-num text-base sm:text-lg font-black text-white w-14 text-center">${formatTimer(timer.remainSec)}</div>
+          <button onclick="toggleTimer()" class="px-3 py-1.5 rounded-xl font-num text-[11px] font-extrabold cursor-pointer ${timer.running ? 'bg-[#262626] text-white border border-white/40' : 'bg-white text-[#0A0A0A] hover:bg-neutral-200'}">${timer.running ? 'PAUSE' : 'START'}</button>
+          <button onclick="resetTimer()" class="w-8 h-8 rounded-xl bg-[#181818] border border-[#262626] text-[#A3A3A3] hover:text-white flex items-center justify-center cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+        </div>
+      `;
+    }
+
+    function renderSummaryBarHTML(wd, stats) {
+      const remText = stats.totalMinutes > 0 ? `残 ${formatDuration(stats.remainingMinutes) || '0分'} / 計 ${formatDuration(stats.totalMinutes)}` : '概算時間 未設定';
+      return `
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div class="lg:col-span-6 bg-[#121212] border border-[#262626] rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="flex items-center gap-2"><span class="text-[11px] font-extrabold tracking-widest text-[#A3A3A3] uppercase">WEEKLY GOALS</span><span class="text-[11px] text-[#737373]">今週の目標</span></div>
+              <span class="font-num text-xs font-extrabold text-white">${stats.goalsDone} / 3</span>
+            </div>
+            <div class="space-y-2">
+              ${wd.goals.map((g, gi) => `
+                <div class="flex items-center gap-2.5 bg-[#0A0A0A] border border-[#222222] rounded-xl px-3 py-2">
+                  <button onclick="toggleGoal(${gi})" class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 cursor-pointer ${g.done ? 'bg-white text-[#0A0A0A]' : 'border border-[#525252] hover:border-white'}">${g.done ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : ''}</button>
+                  <input type="text" value="${escapeHtml(g.text)}" onchange="editGoal(${gi}, this.value)" class="w-full bg-transparent text-xs sm:text-[13px] font-medium focus:outline-none ${g.done ? 'line-through text-[#525252]' : 'text-white'}" />
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="lg:col-span-6 bg-[#121212] border border-[#262626] rounded-2xl p-4 relative overflow-hidden flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="pointer-events-none select-none absolute -right-4 -bottom-4 opacity-[0.035] text-white">${getMwMarkSVG('h-24 w-auto')}</div>
+            <div class="flex items-center gap-4 w-full sm:w-auto z-10">
+              ${buildDonutSVG(stats.overallPct, 82, 6, stats.overallPct === 100 && stats.totalPlanned > 0)}
+              <div>
+                <div class="text-[10px] font-extrabold tracking-widest text-[#737373] uppercase">WEEKLY TOTAL</div>
+                <div class="font-num text-xl font-black text-white mt-0.5">${stats.totalDone} <span class="text-xs font-bold text-[#737373]">/ ${stats.totalPlanned} 件完了</span></div>
+                <div class="font-num text-[11px] font-semibold text-[#A3A3A3] mt-1">⏱ ${remText}</div>
+              </div>
+            </div>
+            <div class="w-full sm:w-52 bg-[#0A0A0A] border border-[#222222] rounded-xl px-3 py-2 z-10">
+              <div class="flex items-center justify-between text-[9px] font-bold text-[#737373] mb-1"><span>曜日別（予定 vs 完了）</span><span class="font-num">MON-SUN</span></div>
+              ${buildMiniBarChartHTML(stats)}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderPoolPanelHTML(isFullMobile = false) {
+      const totalPoolCount = appState.pool.reduce((acc, p) => acc + 1 + (p.subtasks ? p.subtasks.length : 0), 0);
+      const filtered = appState.activeCategory === 'ALL' ? appState.pool : appState.pool.filter((p) => p.categoryId === appState.activeCategory);
+      return `
+        <aside ondragover="onDragOverDropZone(event)" ondragleave="onDragLeaveDropZone(event)" ondrop="onDropToPool(event)" class="${isFullMobile ? 'w-full' : 'w-full lg:w-[360px] xl:w-[390px] lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)]'} bg-[#121212] border border-[#262626] rounded-2xl flex flex-col overflow-hidden shrink-0">
+          <div class="p-3.5 border-b border-[#222222]">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="flex items-center gap-2"><span class="text-xs font-black tracking-wider text-white">TASK POOL</span><span class="px-2 py-0.5 rounded-full bg-[#222222] font-num text-[10px] font-extrabold text-white">${totalPoolCount}</span></div>
+              <span class="text-[10px] text-[#737373]">曜日ボタン / D&Dで振り分け</span>
+            </div>
+            <div class="flex items-center gap-1 overflow-x-auto dark-scroll pb-1">
+              <button onclick="setActiveCategory('ALL')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${appState.activeCategory === 'ALL' ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}">すべて</button>
+              ${CATEGORIES.map((c) => {
+                const cnt = appState.pool.filter((p) => p.categoryId === c.id).length;
+                return `<button onclick="setActiveCategory('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer flex items-center gap-1 ${appState.activeCategory === c.id ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}"><span>${c.code} ${c.short}</span>${cnt > 0 ? `<span class="font-num text-[9px] opacity-70">${cnt}</span>` : ''}</button>`;
+              }).join('')}
+            </div>
+            <div class="mt-2.5 flex items-center gap-1.5">
+              <input id="pool-new-input" type="text" placeholder="+ プールにタスクを追加..." onkeydown="if(event.key==='Enter'){event.preventDefault();addPoolTask('pool-new-input');}" class="flex-1 min-w-0 bg-[#0A0A0A] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#525252] focus:outline-none focus:border-white" />
+              <button onclick="openDurationPicker(event, 'draftPool')" class="px-2 py-2 rounded-xl bg-[#0A0A0A] border border-[#262626] font-num text-[10px] font-bold text-[#A3A3A3] cursor-pointer shrink-0">⏱ ${draftDurations.pool ? formatDuration(draftDurations.pool) : '--'}</button>
+              <button onclick="addPoolTask('pool-new-input')" class="w-9 h-9 rounded-xl bg-white text-[#0A0A0A] font-black text-base flex items-center justify-center cursor-pointer shrink-0">+</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto dark-scroll p-3 space-y-2.5">
+            ${filtered.length === 0 ? `<div class="text-center py-10 px-4 border border-dashed border-[#262626] rounded-xl text-xs text-[#737373]">未仕分けのタスクはありません</div>` : filtered.map((p) => {
+              const cat = getCategory(p.categoryId);
+              return `
+                <div draggable="true" ondragstart="onDragStartPool(event, '${p.id}')" class="bg-[#0A0A0A] border border-[#242424] rounded-xl p-3 space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                        <span class="px-1.5 py-0.5 rounded bg-[#181818] border border-[#2A2A2A] font-num text-[9px] font-bold text-[#A3A3A3]">${cat.code} ${cat.short}</span>
+                        <button onclick="openDurationPicker(event, 'pool', '${p.id}')" class="px-1.5 py-0.5 rounded bg-[#181818] border border-[#2A2A2A] font-num text-[9px] font-bold ${p.duration ? 'text-white' : 'text-[#666666]'} cursor-pointer">⏱ ${p.duration ? formatDuration(p.duration) : '--'}</button>
+                      </div>
+                      <div class="text-xs font-bold text-white leading-snug break-words">${escapeHtml(p.title)}</div>
+                      ${p.note ? `<div class="text-[10px] text-[#737373] mt-0.5 break-words">${escapeHtml(p.note)}</div>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="openEditTaskModal('pool', '${p.id}')" class="w-6 h-6 rounded-md bg-[#161616] text-[#737373] hover:text-white text-[11px] cursor-pointer">✎</button>
+                      <button onclick="deletePoolTask('${p.id}')" class="w-6 h-6 rounded-md bg-[#161616] text-[#737373] hover:text-white text-xs cursor-pointer">×</button>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 pt-0.5">
+                    ${DAY_LABELS.map((lbl, di) => `<button onclick="assignPoolToDay('${p.id}', ${di})" class="flex-1 py-1.5 md:py-1 rounded-md bg-[#161616] hover:bg-white hover:text-[#0A0A0A] border border-[#262626] text-[10px] font-bold text-[#A3A3A3] cursor-pointer">${lbl}</button>`).join('')}
+                  </div>
+                  ${p.subtasks && p.subtasks.length ? `
+                    <div class="pl-2.5 border-l border-[#262626] space-y-2 pt-1.5">
+                      ${p.subtasks.map((st) => `
+                        <div draggable="true" ondragstart="onDragStartSubtask(event, '${p.id}', '${st.id}')" class="bg-[#121212] border border-[#222222] rounded-lg p-2 space-y-1.5">
+                          <div class="flex items-start justify-between gap-1.5">
+                            <div class="text-[11px] text-[#E5E5E5] flex-1">${escapeHtml(st.text)}</div>
+                            <button onclick="deleteSubtask('${p.id}', '${st.id}')" class="w-5 h-5 rounded bg-[#181818] text-[#737373] hover:text-white text-[11px] cursor-pointer">×</button>
+                          </div>
+                          <div class="flex items-center gap-1">
+                            ${DAY_LABELS.map((lbl, di) => `<button onclick="assignSubtaskToDay('${p.id}', '${st.id}', ${di})" class="flex-1 py-1 md:py-0.5 rounded bg-[#0A0A0A] hover:bg-white hover:text-[#0A0A0A] border border-[#262626] text-[9px] font-bold text-[#888888] cursor-pointer">${lbl}</button>`).join('')}
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                  <div class="pt-1">
+                    <input type="text" placeholder="+ 子タスクを追加 (Enter)" onkeydown="if(event.key==='Enter'){event.preventDefault();addSubtask('${p.id}', this);}" class="w-full bg-transparent border-b border-[#222222] focus:border-[#666666] px-1 py-1 text-[10px] text-[#D4D4D4] placeholder:text-[#444444] focus:outline-none" />
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </aside>
+      `;
+    }
+
+    function renderDayTaskRowHTML(dayIndex, t) {
+      const cat = getCategory(t.categoryId);
+      const isFocused = appState.nowFocus && appState.nowFocus.taskId === t.id;
+      return `
+        <div draggable="true" ondragstart="onDragStartDayTask(event, ${dayIndex}, '${t.id}')" class="group rounded-xl p-2.5 border transition ${isFocused ? 'bg-[#181818] border-white' : t.done ? 'bg-[#0A0A0A]/60 border-[#1A1A1A] opacity-55' : 'bg-[#0A0A0A] border-[#242424] hover:border-[#4A4A4A]'}">
+          <div class="flex items-start gap-2.5">
+            <button onclick="toggleDayTask(${dayIndex}, '${t.id}')" class="mt-0.5 w-5 h-5 rounded-md flex items-center justify-center shrink-0 cursor-pointer ${t.done ? 'bg-white text-[#0A0A0A]' : 'border border-[#525252] hover:border-white'}">${t.done ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : ''}</button>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold leading-snug break-words ${t.done ? 'line-through text-[#666666]' : 'text-white'}">${escapeHtml(t.text)}</div>
+              <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-[#161616] font-num text-[9px] font-bold text-[#888888]">${cat.code}</span>
+                <button onclick="openDurationPicker(event, 'dayTask', ${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] border border-[#262626] font-num text-[9px] font-bold ${t.duration ? 'text-[#E5E5E5]' : 'text-[#525252]'} cursor-pointer">⏱ ${t.duration ? formatDuration(t.duration) : '--'}</button>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-1 mt-2 pt-1.5 border-t border-[#1A1A1A]">
+            ${!t.done ? `<button onclick="pinNowFocus(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${isFocused ? 'bg-white text-[#0A0A0A]' : 'bg-[#161616] text-[#A3A3A3] hover:bg-white hover:text-[#0A0A0A]'}">◎</button><button onclick="moveTaskToNextDay(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#A3A3A3] text-[10px] font-bold cursor-pointer">→翌日</button>` : ''}
+            <button onclick="returnTaskToPool(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#737373] text-[10px] font-bold cursor-pointer">↩</button>
+            <button onclick="openEditTaskModal('dayTask', ${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#737373] text-[10px] font-bold cursor-pointer">✎</button>
+            <button onclick="deleteDayTask(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#737373] text-[10px] font-bold cursor-pointer">×</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDayCardHTML(dayIndex, dateInfo, tasks, st) {
+      const isWin = st.planned > 0 && st.pct === 100;
+      const sorted = [...tasks].sort((a, b) => Number(a.done) - Number(b.done));
+      const inputId = `day-input-${dayIndex}`;
+      return `
+        <article ondragover="onDragOverDropZone(event)" ondragleave="onDragLeaveDropZone(event)" ondrop="onDropToDay(event, ${dayIndex})" class="bg-[#121212] border ${dateInfo.isToday ? 'border-white/60' : 'border-[#262626]'} rounded-2xl flex flex-col overflow-hidden">
+          <div class="p-3.5 border-b border-[#222222] bg-[#141414]">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-1.5">
+                <button onclick="selectFocusDay(${dayIndex});setViewMode('focus');" class="text-sm font-black text-white hover:underline cursor-pointer">${dateInfo.label}（${dateInfo.dow}）</button>
+                ${dateInfo.isToday ? '<span class="px-1.5 py-0.5 rounded bg-white text-[#0A0A0A] font-num text-[9px] font-black">TODAY</span>' : ''}
+              </div>
+              ${isWin ? `<span class="win-badge-pop inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-[#0A0A0A] font-num text-[9px] font-black">${getMwMarkSVG('h-2.5 w-auto')} WIN</span>` : `<span class="font-num text-[11px] font-bold text-[#737373]">${st.done}/${st.planned}</span>`}
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              ${buildDonutSVG(st.pct, 74, 6, isWin)}
+              <div class="flex-1 min-w-0 text-right space-y-1">
+                <div class="font-num text-[11px] font-bold text-[#D4D4D4]">${st.totalMin > 0 ? `残 ${formatDuration(st.remMin) || '0分'}` : '時間未設定'}</div>
+                ${st.planned - st.done > 0 ? `<button onclick="moveAllIncompleteToNextDay(${dayIndex})" class="mt-1 px-2 py-0.5 rounded bg-[#1D1D1D] border border-[#2E2E2E] text-[9px] font-bold text-[#A3A3A3] hover:text-white cursor-pointer">未完了を翌日へ →</button>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="flex-1 p-2.5 space-y-2 min-h-[160px] max-h-[380px] overflow-y-auto dark-scroll">
+            ${sorted.length === 0 ? `<div class="h-full min-h-[120px] flex items-center justify-center text-[11px] font-bold text-[#525252] border border-dashed border-[#242424] rounded-xl">タスク未設定</div>` : sorted.map((t) => renderDayTaskRowHTML(dayIndex, t)).join('')}
+          </div>
+          <div class="p-2.5 border-t border-[#222222] bg-[#0F0F0F] flex items-center gap-1.5">
+            <input id="${inputId}" type="text" placeholder="+ タスク追加..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDayTask(${dayIndex}, '${inputId}');}" class="flex-1 min-w-0 bg-[#0A0A0A] border border-[#262626] rounded-xl px-2.5 py-2 text-xs text-white placeholder:text-[#525252] focus:outline-none focus:border-white" />
+            <button onclick="addDayTask(${dayIndex}, '${inputId}')" class="w-8 h-8 rounded-xl bg-white text-[#0A0A0A] font-black text-sm flex items-center justify-center cursor-pointer shrink-0">+</button>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderFocusViewHTML(wd, dates, stats) {
+      const di = appState.selectedDay, dateInfo = dates[di], tasks = wd.days[di], st = stats.dayStats[di];
+      const isWin = st.planned > 0 && st.pct === 100;
+      const sorted = [...tasks].sort((a, b) => Number(a.done) - Number(b.done));
+      const inputId = `focus-day-input-${di}`;
+      return `
+        <section id="focus-swipe-area" class="max-w-3xl w-full mx-auto space-y-4">
+          <div class="grid grid-cols-7 gap-1.5">
+            ${dates.map((d, idx) => `<button onclick="selectFocusDay(${idx})" class="py-2 px-1 rounded-xl border text-center cursor-pointer ${idx === di ? 'bg-white text-[#0A0A0A] border-white' : 'bg-[#121212] text-[#A3A3A3] border-[#262626]'}"><div class="text-[10px] font-bold">${d.dow}</div><div class="font-num text-xs font-black mt-0.5">${d.day}</div><div class="font-num text-[9px] font-bold mt-0.5">${stats.dayStats[idx].pct}%</div></button>`).join('')}
+          </div>
+          <div class="bg-[#121212] border ${dateInfo.isToday ? 'border-white/60' : 'border-[#262626]'} rounded-3xl p-5 sm:p-6 space-y-5">
+            <div class="flex items-center gap-5 border-b border-[#222222] pb-5">
+              ${buildDonutSVG(st.pct, 116, 8, isWin)}
+              <div>
+                <div class="text-[10px] font-extrabold tracking-widest text-[#737373] uppercase">FOCUS DAY</div>
+                <h2 class="text-xl sm:text-2xl font-black text-white mt-1">${dateInfo.fullLabel}</h2>
+                <div class="font-num text-xs font-bold text-[#A3A3A3] mt-1">完了 ${st.done} / ${st.planned} 件</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="${inputId}" type="text" placeholder="+ ${dateInfo.fullLabel} にタスクを追加..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDayTask(${di}, '${inputId}');}" class="flex-1 min-w-0 bg-[#0A0A0A] border border-[#2A2A2A] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-white" />
+              <button onclick="addDayTask(${di}, '${inputId}')" class="px-4 py-2.5 rounded-xl bg-white text-[#0A0A0A] text-xs font-black cursor-pointer shrink-0">追加</button>
+            </div>
+            <div class="space-y-2.5">${sorted.map((t) => renderDayTaskRowHTML(di, t)).join('')}</div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderMobileBottomNav() {
+      const nav = document.getElementById('mobile-bottom-nav'); if (!nav) return;
+      const poolCount = appState.pool.reduce((acc, p) => acc + 1 + (p.subtasks ? p.subtasks.length : 0), 0);
+      const tabs = [
+        { id: 'focus', label: '1日集中', icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>' },
+        { id: 'week', label: '週間', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/>' },
+        { id: 'pool', label: '仕分けプール', badge: poolCount, icon: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>' },
+      ];
+      nav.innerHTML = `<div class="grid grid-cols-3 gap-1 max-w-md mx-auto">${tabs.map((t) => `<button onclick="setViewMode('${t.id}')" class="relative flex flex-col items-center justify-center py-1.5 rounded-xl cursor-pointer ${appState.viewMode === t.id || (t.id === 'pool' && appState.viewMode === 'split') ? 'text-white bg-[#181818]' : 'text-[#666666]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${t.icon}</svg><span class="text-[10px] font-bold mt-0.5">${t.label}</span>${t.badge > 0 ? `<span class="absolute top-1 right-5 px-1.5 rounded-full bg-white text-[#0A0A0A] font-num text-[9px] font-black">${t.badge}</span>` : ''}</button>`).join('')}</div>`;
+    }
+
+    function attachFocusSwipeHandlers() {
+      const area = document.getElementById('focus-swipe-area'); if (!area) return;
+      let startX = 0, startY = 0;
+      area.addEventListener('touchstart', (e) => { if (e.touches?.[0]) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; } }, { passive: true });
+      area.addEventListener('touchend', (e) => {
+        if (!e.changedTouches?.[0]) return;
+        const dx = e.changedTouches[0].clientX - startX, dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0 && appState.selectedDay < 6) window.selectFocusDay(appState.selectedDay + 1);
+          else if (dx > 0 && appState.selectedDay > 0) window.selectFocusDay(appState.selectedDay - 1);
+        }
+      }, { passive: true });
+    }
+
+    function renderApp() {
+      const wd = getCurrentWeekData(), { dates } = getWeekDates(appState.weekOffset), stats = calcWeekStats(wd);
+      renderHeader(); renderNowFocusBar(); renderMobileBottomNav();
+      const main = document.getElementById('main-content'); if (!main) return;
+      const isMobile = window.innerWidth < 768;
+      if (appState.viewMode === 'focus') { main.innerHTML = renderFocusViewHTML(wd, dates, stats); attachFocusSwipeHandlers(); }
+      else if (appState.viewMode === 'pool' && isMobile) { main.innerHTML = renderPoolPanelHTML(true); }
+      else if (appState.viewMode === 'week') { main.innerHTML = `${renderSummaryBarHTML(wd, stats)}<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">${wd.days.map((tasks, di) => renderDayCardHTML(di, dates[di], tasks, stats.dayStats[di])).join('')}</section>`; }
+      else { main.innerHTML = `${renderSummaryBarHTML(wd, stats)}<div class="flex flex-col lg:flex-row items-start gap-4">${renderPoolPanelHTML(false)}<section class="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">${wd.days.map((tasks, di) => renderDayCardHTML(di, dates[di], tasks, stats.dayStats[di])).join('')}</section></div>`; }
+    }
+
+    window.addEventListener('resize', () => { if (window.innerWidth >= 768 && appState.viewMode === 'pool') appState.viewMode = 'split'; renderApp(); });
+    window.addEventListener('load', () => { renderApp(); initCloudSync(); });
+  </script>
+</body>
+</html>
