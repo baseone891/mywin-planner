@@ -487,6 +487,75 @@
         <svg class="${className}" viewBox="0 0 220 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MW Mark">
           <path d="M8 64 L54 14 H67 L79 44 L118 17 H132 L119 49 L154 27 L149 48 L214 4 L142 64 H126 L133 44 L106 64 H91 L105 33 L64 60 L54 31 L26 64 H8 Z" fill="currentColor"/>
         </svg>
+      `;
+    }
+
+    function getFullBrandSVG() {
+      return `
+        <div class="flex flex-col items-center leading-none">
+          ${getMwMarkSVG('h-6 sm:h-7 w-auto text-white')}
+          <span class="font-num text-[9px] sm:text-[10px] font-black italic tracking-[0.42em] text-white mt-0.5 pl-[0.42em]">MYWIN</span>
+        </div>
+      `;
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function getTodayMondayIndex() {
+      const now = new Date();
+      const dow = now.getDay();
+      return dow === 0 ? 6 : dow - 1;
+    }
+
+    function createEmptyWeek() {
+      return {
+        goals: [
+          { id: uid('g'), text: '今週の最重要ゴール1', done: false },
+          { id: uid('g'), text: '今週の最重要ゴール2', done: false },
+          { id: uid('g'), text: '今週の最重要ゴール3', done: false },
+        ],
+        days: [[], [], [], [], [], [], []],
+      };
+    }
+
+    function createFreshState() {
+      const isMobile = window.innerWidth < 768;
+      return {
+        weekOffset: 0,
+        viewMode: isMobile ? 'focus' : 'split',
+        selectedDay: getTodayMondayIndex(),
+        activeCategory: 'ALL',
+        soundEnabled: true,
+        customLogo: null,
+        nowFocus: null,
+        pool: [],
+        weeks: {
+          0: createEmptyWeek(),
+        },
+      };
+    }
+
+    let appState = loadLocalState();
+    let undoSnapshot = null;
+    let toastTimer = null;
+    let cloudSaveTimer = null;
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createFreshState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.weeks || !Array.isArray(parsed.pool)) {
+          return createFreshState();
+        }
+        return { ...createFreshState(), ...parsed };
+      } catch (e) {
+        return createFreshState();
+      }
+    }
+
     function updateSyncUI(status, errMsg = '') {
       syncStatus = status;
       if (errMsg) lastSyncError = errMsg;
@@ -539,7 +608,6 @@
       updateSyncUI('connecting');
       unsubscribeSnapshot = onSnapshot(ref, (snap) => {
         if (!snap.exists()) {
-          // 初回接続時はローカルデータをクラウドへアップロード
           scheduleCloudSave();
           return;
         }
@@ -630,8 +698,9 @@
           }, { merge: true });
           updateSyncUI('live');
         } catch (err) {
+          const code = (err && err.code) ? String(err.code).replace('firestore/', '').replace('permission-denied', 'perm') : 'write';
           console.warn('Cloud sync write error:', err);
-          updateSyncUI('local');
+          updateSyncUI('error', code);
         }
       }, 280);
     }
