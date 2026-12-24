@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" translate="no" class="notranslate">
 <head>
   <meta charset="UTF-8" />
+  <meta name="google" content="notranslate" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MYWIN PLANNER — Obsidian Dark & Task Pool</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -428,7 +429,7 @@
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'mywin-planner';
     const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyCnndhlU5sLAI6dimMgTySH2gU2jLP98Sw",
+      apiKey: "AIzaSyCnndhlU5slAI6dimMgTySH2gU2jLP98Sw",
       authDomain: "mywin-planner.firebaseapp.com",
       projectId: "mywin-planner",
       storageBucket: "mywin-planner.firebasestorage.app",
@@ -599,7 +600,15 @@
       }
     }
 
+    // タスクが1件でも入っているか（空データでの上書き事故を防ぐ判定）
+    function hasAnyTask(state) {
+      if (!state) return false;
+      if (Array.isArray(state.pool) && state.pool.length) return true;
+      return Object.values(state.weeks || {}).some((w) => w && Object.values(w.days || {}).some((d) => Array.isArray(d) && d.length));
+    }
+
     function startCloudListener() {
+      let isFirstSnapshot = true;
       if (unsubscribeSnapshot) {
         unsubscribeSnapshot();
         unsubscribeSnapshot = null;
@@ -616,6 +625,8 @@
           return;
         }
         const data = snap.data();
+        const isFirst = isFirstSnapshot;
+        isFirstSnapshot = false;
         if (data && data.updatedBy === CLIENT_ID) {
           updateSyncUI('live');
           return;
@@ -624,6 +635,12 @@
           try {
             const incoming = JSON.parse(data.payload);
             if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
+              if (isFirst && hasAnyTask(appState)) {
+                // 接続直後：クラウドが空なら、この端末のタスクを優先してアップロード
+                if (!hasAnyTask(incoming)) { scheduleCloudSave(); return; }
+                // クラウドで置き換える前に、この端末のデータを控えておく
+                try { localStorage.setItem(STORAGE_KEY + '_before_sync', JSON.stringify(appState)); } catch (_) {}
+              }
               isRemoteUpdating = true;
               const localViewMode = appState.viewMode;
               appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
