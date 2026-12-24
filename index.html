@@ -440,9 +440,12 @@
     let firebaseConfig = DEFAULT_FIREBASE_CONFIG;
     try {
       if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        firebaseConfig = typeof __firebase_config === 'string'
+        const parsedCfg = typeof __firebase_config === 'string'
           ? JSON.parse(__firebase_config)
           : __firebase_config;
+        if (parsedCfg && parsedCfg.apiKey) {
+          firebaseConfig = parsedCfg;
+        }
       }
     } catch (e) {
       console.warn('Cloud config parse error, using default:', e);
@@ -586,7 +589,8 @@
         if (badge) badge.textContent = '接続中...';
       } else if (status === 'error') {
         dot.className = 'w-1.5 h-1.5 rounded-full bg-white';
-        label.textContent = lastSyncError ? `ERR · ${lastSyncError}` : 'ERR';
+        const shortErr = lastSyncError.includes('api-key-not-valid') ? 'invalid-api-key' : (lastSyncError || 'unknown');
+        label.textContent = `ERR · ${shortErr}`;
         if (badge) badge.textContent = `同期エラー (${lastSyncError || 'unknown'})`;
       } else {
         dot.className = 'w-1.5 h-1.5 rounded-full bg-[#525252]';
@@ -664,7 +668,7 @@
         }
         startCloudListener();
       } catch (e) {
-        const code = (e && e.code) ? String(e.code).replace('auth/', '') : 'auth';
+        const code = (e && e.code) ? String(e.code).replace('auth/', '') : (e && e.message ? e.message.slice(0, 24) : 'auth');
         console.warn('Cloud init fallback to local:', e);
         updateSyncUI('error', code);
       }
