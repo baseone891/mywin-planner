@@ -471,6 +471,9 @@
       { id: '06', code: '06', name: '06｜アイデア', short: 'アイデア' },
     ];
 
+    // カテゴリの色（タスクプールのカード・絞り込みタブ用）
+    const CATEGORY_COLORS = { '01': '#5B9DFF', '02': '#FB923C', '03': '#34D399', '04': '#A78BFA', '05': '#F472B6', '06': '#FACC15' };
+
     const DURATION_OPTIONS = [
       { min: 5, label: '5分' },
       { min: 10, label: '10分' },
@@ -545,6 +548,35 @@
     let undoSnapshot = null;
     let toastTimer = null;
     let cloudSaveTimer = null;
+    let cloudReady = false; // クラウドの内容を受信するまで書き込まない
+    const SYNC_META_KEY = 'mywin_planner_sync_meta_v1';
+
+    // 子タスクを別オブジェクトとして複製
+    function cloneSubtasks(list) {
+      return Array.isArray(list) ? list.filter(Boolean).map((s) => ({ ...s })) : [];
+    }
+    function allItems(state) {
+      const days = Object.values((state && state.weeks) || {}).flatMap((w) => Object.values((w && w.days) || {}).flat());
+      return [...((state && state.pool) || []), ...days].filter(Boolean);
+    }
+    function normalizeState(state) {
+      if (state && Array.isArray(state.pool)) allItems(state).forEach((t) => { t.subtasks = cloneSubtasks(t.subtasks); });
+      return state;
+    }
+    // 子タスクを意図して変更した回数（意図した削除と、欠落による空を見分ける）
+    function touchSubtasks(item) { item.subRev = (item.subRev || 0) + 1; }
+    // 受信データの子タスクが意図せず空なら、手元の子タスクを残す
+    function keepSubtasks(incoming, local) {
+      const mine = new Map(allItems(local).map((t) => [t.id, t]));
+      allItems(incoming).forEach((t) => {
+        const m = mine.get(t.id);
+        if (m && m.subtasks && m.subtasks.length && !t.subtasks.length && (t.subRev || 0) <= (m.subRev || 0)) {
+          t.subtasks = cloneSubtasks(m.subtasks); t.subRev = m.subRev || 0;
+        }
+      });
+    }
+    function readSyncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_META_KEY)) || {}; } catch (_) { return {}; } }
+    function writeSyncMeta(patch) { try { localStorage.setItem(SYNC_META_KEY, JSON.stringify({ ...readSyncMeta(), ...patch })); } catch (_) {} }
 
     function loadLocalState() {
       try {
@@ -554,7 +586,7 @@
         if (!parsed || typeof parsed !== 'object' || !parsed.weeks || !Array.isArray(parsed.pool)) {
           return createFreshState();
         }
-        return { ...createFreshState(), ...parsed };
+        return normalizeState({ ...createFreshState(), ...parsed });
       } catch (e) {
         return createFreshState();
       }
@@ -609,6 +641,8 @@
 
     function startCloudListener() {
       let isFirstSnapshot = true;
+      cloudReady = false;
+      if (cloudSaveTimer) { clearTimeout(cloudSaveTimer); cloudSaveTimer = null; }
       if (unsubscribeSnapshot) {
         unsubscribeSnapshot();
         unsubscribeSnapshot = null;
@@ -621,19 +655,24 @@
       updateSyncUI('connecting');
       unsubscribeSnapshot = onSnapshot(ref, (snap) => {
         if (!snap.exists()) {
+          cloudReady = true;
           scheduleCloudSave();
           return;
         }
         const data = snap.data();
         const isFirst = isFirstSnapshot;
         isFirstSnapshot = false;
+        cloudReady = true;
+        // 未送信の変更があり、クラウドが前回から変わっていなければ手元を送る
+        const meta = readSyncMeta();
+        if (isFirst && meta.dirty && meta.key === activeSyncKey && meta.at === data.updatedAt) { scheduleCloudSave(); return; }
         if (data && data.updatedBy === CLIENT_ID) {
           updateSyncUI('live');
           return;
         }
         if (data && data.payload) {
           try {
-            const incoming = JSON.parse(data.payload);
+            const incoming = normalizeState(JSON.parse(data.payload));
             if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
               if (isFirst && hasAnyTask(appState)) {
                 // 接続直後：クラウドが空なら、この端末のタスクを優先してアップロード
@@ -641,6 +680,8 @@
                 // クラウドで置き換える前に、この端末のデータを控えておく
                 try { localStorage.setItem(STORAGE_KEY + '_before_sync', JSON.stringify(appState)); } catch (_) {}
               }
+              keepSubtasks(incoming, appState);
+              writeSyncMeta({ key: activeSyncKey, at: data.updatedAt, dirty: false });
               isRemoteUpdating = true;
               const localViewMode = appState.viewMode;
               appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
@@ -656,6 +697,7 @@
         }
         updateSyncUI('live');
       }, (err) => {
+        cloudReady = false;
         const code = (err && err.code) ? String(err.code).replace('firestore/', '').replace('permission-denied', 'perm') : 'snap';
         console.warn('Cloud listener error:', err);
         updateSyncUI('error', code);
@@ -700,7 +742,8 @@
 
     function saveState(skipCloud = false) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
-      if (!skipCloud && db && currentUser && !isRemoteUpdating) {
+      if (!isRemoteUpdating) writeSyncMeta({ dirty: true });
+      if (!skipCloud && db && currentUser && cloudReady && !isRemoteUpdating) {
         scheduleCloudSave();
       }
     }
@@ -709,14 +752,17 @@
       updateSyncUI('saving');
       if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
       cloudSaveTimer = setTimeout(async () => {
+        cloudSaveTimer = null;
+        const savedAt = Date.now(), savedKey = activeSyncKey;
         try {
           const ref = getSyncDocRef();
           if (!ref) return;
           await setDoc(ref, {
             payload: JSON.stringify(appState),
-            updatedAt: Date.now(),
+            updatedAt: savedAt,
             updatedBy: CLIENT_ID,
           }, { merge: true });
+          if (!cloudSaveTimer) writeSyncMeta({ key: savedKey, at: savedAt, dirty: false });
           updateSyncUI('live');
         } catch (err) {
           const code = (err && err.code) ? String(err.code).replace('firestore/', '').replace('permission-denied', 'perm') : 'write';
@@ -738,7 +784,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
-          const incoming = JSON.parse(e.newValue);
+          const incoming = normalizeState(JSON.parse(e.newValue));
           if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
             const localViewMode = appState.viewMode;
             appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
@@ -992,7 +1038,7 @@
         try {
           const parsed = JSON.parse(reader.result);
           if (!parsed || !parsed.weeks || !Array.isArray(parsed.pool)) { showToast('形式が正しくありません'); return; }
-          captureUndo(); appState = { ...createFreshState(), ...parsed };
+          captureUndo(); appState = normalizeState({ ...createFreshState(), ...parsed });
           saveState(); closeResetModal(); renderApp(); showToast('バックアップを読み込みました', true);
         } catch (_) { showToast('読み込みに失敗しました'); }
       };
@@ -1044,7 +1090,7 @@
     window.addSubtask = function (poolId, inputEl) {
       const text = inputEl.value.trim(); if (!text) return;
       const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
-      parent.subtasks.push({ id: uid('st'), text, duration: null });
+      touchSubtasks(parent); parent.subtasks.push({ id: uid('st'), text, duration: null });
       inputEl.value = ''; saveState(); renderApp();
     };
     window.deletePoolTask = function (poolId) {
@@ -1054,7 +1100,7 @@
     window.deleteSubtask = function (poolId, subId) {
       captureUndo();
       const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
-      parent.subtasks = parent.subtasks.filter((s) => s.id !== subId);
+      touchSubtasks(parent); parent.subtasks = parent.subtasks.filter((s) => s.id !== subId);
       saveState(); renderApp(); showToast('子タスクを削除しました', true);
     };
     window.assignPoolToDay = function (poolId, dayIndex) {
@@ -1063,13 +1109,14 @@
       getCurrentWeekData().days[dayIndex].unshift({
         id: uid('task'), text: item.title, parentTitle: item.note || '',
         categoryId: item.categoryId, duration: item.duration || null, done: false,
+        subtasks: cloneSubtasks(item.subtasks), subRev: item.subRev || 0,
       });
       playCheckSound(); saveState(); renderApp(); showToast(`${DAY_LABELS[dayIndex]}曜日に振り分けました`);
     };
     window.assignSubtaskToDay = function (poolId, subId, dayIndex) {
       const parent = appState.pool.find((p) => p.id === poolId); if (!parent) return;
       const sIdx = parent.subtasks.findIndex((s) => s.id === subId); if (sIdx === -1) return;
-      const [sub] = parent.subtasks.splice(sIdx, 1);
+      touchSubtasks(parent); const [sub] = parent.subtasks.splice(sIdx, 1);
       getCurrentWeekData().days[dayIndex].unshift({
         id: uid('task'), text: sub.text, parentTitle: parent.title,
         categoryId: parent.categoryId, duration: sub.duration || null, done: false,
@@ -1098,6 +1145,12 @@
       if (task.done && appState.nowFocus && appState.nowFocus.taskId === taskId) { appState.nowFocus = null; pauseTimerInternal(); }
       saveState(); renderApp();
     };
+    window.toggleDaySubtask = function (dayIndex, taskId, subId) {
+      const task = getCurrentWeekData().days[dayIndex].find((t) => t.id === taskId);
+      const sub = task && (task.subtasks || []).find((s) => s.id === subId); if (!sub) return;
+      sub.done = !sub.done; if (sub.done) playCheckSound();
+      saveState(); renderApp();
+    };
     window.deleteDayTask = function (dayIndex, taskId) {
       captureUndo(); const wd = getCurrentWeekData();
       wd.days[dayIndex] = wd.days[dayIndex].filter((t) => t.id !== taskId);
@@ -1123,7 +1176,7 @@
     window.returnTaskToPool = function (dayIndex, taskId) {
       const wd = getCurrentWeekData(); const idx = wd.days[dayIndex].findIndex((t) => t.id === taskId); if (idx === -1) return;
       const [task] = wd.days[dayIndex].splice(idx, 1);
-      appState.pool.unshift({ id: uid('pool'), categoryId: task.categoryId || '01', title: task.text, note: task.parentTitle || '', duration: task.duration || null, subtasks: [] });
+      appState.pool.unshift({ id: uid('pool'), categoryId: task.categoryId || '01', title: task.text, note: task.parentTitle || '', duration: task.duration || null, subtasks: cloneSubtasks(task.subtasks), subRev: task.subRev || 0 });
       if (appState.nowFocus && appState.nowFocus.taskId === taskId) appState.nowFocus = null;
       saveState(); renderApp(); showToast('タスクプールに戻しました');
     };
@@ -1416,7 +1469,7 @@
               <button onclick="setActiveCategory('ALL')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${appState.activeCategory === 'ALL' ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}">すべて</button>
               ${CATEGORIES.map((c) => {
                 const cnt = appState.pool.filter((p) => p.categoryId === c.id).length;
-                return `<button onclick="setActiveCategory('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer flex items-center gap-1 ${appState.activeCategory === c.id ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}"><span>${c.code} ${c.short}</span>${cnt > 0 ? `<span class="font-num text-[9px] opacity-70">${cnt}</span>` : ''}</button>`;
+                return `<button onclick="setActiveCategory('${c.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer flex items-center gap-1 ${appState.activeCategory === c.id ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}"><span class="w-2 h-2 rounded-full shrink-0" style="background:${CATEGORY_COLORS[c.id]}"></span><span>${c.code} ${c.short}</span>${cnt > 0 ? `<span class="font-num text-[9px] opacity-70">${cnt}</span>` : ''}</button>`;
               }).join('')}
             </div>
             <div class="mt-2.5 flex items-center gap-1.5">
@@ -1429,11 +1482,11 @@
             ${filtered.length === 0 ? `<div class="text-center py-10 px-4 border border-dashed border-[#262626] rounded-xl text-xs text-[#737373]">未仕分けのタスクはありません</div>` : filtered.map((p) => {
               const cat = getCategory(p.categoryId);
               return `
-                <div draggable="true" ondragstart="onDragStartPool(event, '${p.id}')" class="bg-[#0A0A0A] border border-[#242424] rounded-xl p-3 space-y-2">
+                <div draggable="true" ondragstart="onDragStartPool(event, '${p.id}')" class="border border-[#242424] rounded-xl p-3 space-y-2" style="border-left:4px solid ${CATEGORY_COLORS[cat.id]};background:linear-gradient(${CATEGORY_COLORS[cat.id]}1F,${CATEGORY_COLORS[cat.id]}1F),#0A0A0A">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5 flex-wrap mb-1">
-                        <span class="px-1.5 py-0.5 rounded bg-[#181818] border border-[#2A2A2A] font-num text-[9px] font-bold text-[#A3A3A3]">${cat.code} ${cat.short}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-[#181818] border border-[#2A2A2A] font-num text-[9px] font-bold" style="color:${CATEGORY_COLORS[cat.id]};border-color:${CATEGORY_COLORS[cat.id]}66">${cat.code} ${cat.short}</span>
                         <button onclick="openDurationPicker(event, 'pool', '${p.id}')" class="px-1.5 py-0.5 rounded bg-[#181818] border border-[#2A2A2A] font-num text-[9px] font-bold ${p.duration ? 'text-white' : 'text-[#666666]'} cursor-pointer">⏱ ${p.duration ? formatDuration(p.duration) : '--'}</button>
                       </div>
                       <div class="text-xs font-bold text-white leading-snug break-words">${escapeHtml(p.title)}</div>
@@ -1488,6 +1541,7 @@
               </div>
             </div>
           </div>
+          ${(t.subtasks || []).length ? `<div class="mt-2 ml-7 pl-2 border-l border-[#2E2E2E]">${t.subtasks.map((s) => `<button onclick="toggleDaySubtask(${dayIndex}, '${t.id}', '${s.id}')" class="w-full flex items-start gap-2 py-1.5 text-left cursor-pointer"><span class="mt-0.5 w-3.5 h-3.5 rounded border shrink-0 flex items-center justify-center text-[9px] font-black ${s.done ? 'bg-white border-white text-[#0A0A0A]' : 'border-[#525252]'}">${s.done ? '✓' : ''}</span><span class="min-w-0 text-[11px] leading-snug break-words ${s.done ? 'line-through text-[#666666]' : 'text-[#D4D4D4]'}">${escapeHtml(s.text)}</span></button>`).join('')}</div>` : ''}
           <div class="flex items-center justify-end gap-1 mt-2 pt-1.5 border-t border-[#1A1A1A]">
             ${!t.done ? `<button onclick="pinNowFocus(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${isFocused ? 'bg-white text-[#0A0A0A]' : 'bg-[#161616] text-[#A3A3A3] hover:bg-white hover:text-[#0A0A0A]'}">◎</button><button onclick="moveTaskToNextDay(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#A3A3A3] text-[10px] font-bold cursor-pointer">→翌日</button>` : ''}
             <button onclick="returnTaskToPool(${dayIndex}, '${t.id}')" class="px-1.5 py-0.5 rounded bg-[#161616] hover:bg-white hover:text-[#0A0A0A] text-[#737373] text-[10px] font-bold cursor-pointer">↩</button>
