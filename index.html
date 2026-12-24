@@ -1465,7 +1465,7 @@
               <div class="flex items-center gap-2"><span class="text-xs font-black tracking-wider text-white">TASK POOL</span><span class="px-2 py-0.5 rounded-full bg-[#222222] font-num text-[10px] font-extrabold text-white">${totalPoolCount}</span></div>
               <span class="text-[10px] text-[#737373]">曜日ボタン / D&Dで振り分け</span>
             </div>
-            <div class="flex items-center gap-1 overflow-x-auto dark-scroll pb-1">
+            <div class="flex flex-wrap items-center gap-1.5">
               <button onclick="setActiveCategory('ALL')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${appState.activeCategory === 'ALL' ? 'bg-white text-[#0A0A0A]' : 'bg-[#181818] text-[#A3A3A3] border border-[#242424]'}">すべて</button>
               ${CATEGORIES.map((c) => {
                 const cnt = appState.pool.filter((p) => p.categoryId === c.id).length;
