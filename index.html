@@ -516,6 +516,25 @@
       return dow === 0 ? 6 : dow - 1;
     }
 
+    // 週のデータは「その週の月曜の日付」で保存する（例: 2026-12-21）
+    function weekKey(offset = 0, baseMs = Date.now()) {
+      const n = new Date(baseMs), dow = n.getDay();
+      const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + (dow === 0 ? -6 : 1 - dow) + offset * 7);
+      return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`;
+    }
+    // 旧形式（今週から何週目か）を日付に直す。基準はそのデータが保存された週
+    function migrateWeeks(state, baseMs = new Date(2026, 11, 21, 12).getTime()) {
+      Object.keys(state.weeks).filter((k) => Number.isInteger(Number(k))).forEach((k) => {
+        const old = state.weeks[k], key = weekKey(Number(k), baseMs), cur = state.weeks[key];
+        delete state.weeks[k];
+        if (!old) return;
+        if (!cur) { state.weeks[key] = old; return; }
+        const ids = new Set(Object.values(cur.days).flat().map((t) => t.id));
+        Object.values(old.days || {}).forEach((d, i) => { cur.days[i].push(...d.filter((t) => !ids.has(t.id))); });
+      });
+      if (state.nowFocus && !state.nowFocus.weekKey) state.nowFocus = { ...state.nowFocus, weekKey: weekKey(state.nowFocus.weekOffset || 0, baseMs) };
+    }
+
     function createEmptyWeek() {
       return {
         goals: [
@@ -539,7 +558,7 @@
         nowFocus: null,
         pool: [],
         weeks: {
-          0: createEmptyWeek(),
+          [weekKey(0)]: createEmptyWeek(),
         },
       };
     }
@@ -559,7 +578,8 @@
       const days = Object.values((state && state.weeks) || {}).flatMap((w) => Object.values((w && w.days) || {}).flat());
       return [...((state && state.pool) || []), ...days].filter(Boolean);
     }
-    function normalizeState(state) {
+    function normalizeState(state, baseMs) {
+      if (state && state.weeks) migrateWeeks(state, baseMs);
       if (state && Array.isArray(state.pool)) allItems(state).forEach((t) => { t.subtasks = cloneSubtasks(t.subtasks); });
       return state;
     }
@@ -583,10 +603,12 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return createFreshState();
         const parsed = JSON.parse(raw);
+        // 形式を変える前の控えを1回だけ残す
+        if (parsed && parsed.weeks && parsed.weeks[0] && !localStorage.getItem(STORAGE_KEY + '_before_weekfix')) localStorage.setItem(STORAGE_KEY + '_before_weekfix', raw);
         if (!parsed || typeof parsed !== 'object' || !parsed.weeks || !Array.isArray(parsed.pool)) {
           return createFreshState();
         }
-        return normalizeState({ ...createFreshState(), ...parsed });
+        return normalizeState({ ...createFreshState(), ...parsed, weekOffset: 0 });
       } catch (e) {
         return createFreshState();
       }
@@ -672,7 +694,7 @@
         }
         if (data && data.payload) {
           try {
-            const incoming = normalizeState(JSON.parse(data.payload));
+            const incoming = normalizeState(JSON.parse(data.payload), data.updatedAt);
             if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
               if (isFirst && hasAnyTask(appState)) {
                 // 接続直後：クラウドが空なら、この端末のタスクを優先してアップロード
@@ -684,7 +706,7 @@
               writeSyncMeta({ key: activeSyncKey, at: data.updatedAt, dirty: false });
               isRemoteUpdating = true;
               const localViewMode = appState.viewMode;
-              appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
+              appState = { ...createFreshState(), ...incoming, viewMode: localViewMode, weekOffset: appState.weekOffset };
               try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
               } catch (_) {}
@@ -734,10 +756,11 @@
     }
 
     function getCurrentWeekData(offset = appState.weekOffset) {
-      if (!appState.weeks[offset]) {
-        appState.weeks[offset] = createEmptyWeek();
+      const key = weekKey(offset);
+      if (!appState.weeks[key]) {
+        appState.weeks[key] = createEmptyWeek();
       }
-      return appState.weeks[offset];
+      return appState.weeks[key];
     }
 
     function saveState(skipCloud = false) {
@@ -787,7 +810,7 @@
           const incoming = normalizeState(JSON.parse(e.newValue));
           if (incoming && incoming.weeks && Array.isArray(incoming.pool)) {
             const localViewMode = appState.viewMode;
-            appState = { ...createFreshState(), ...incoming, viewMode: localViewMode };
+            appState = { ...createFreshState(), ...incoming, viewMode: localViewMode, weekOffset: appState.weekOffset };
             renderApp();
           }
         } catch (_) {}
@@ -1048,7 +1071,7 @@
       captureUndo();
       const wd = getCurrentWeekData();
       wd.days = [[], [], [], [], [], [], []];
-      if (appState.nowFocus && appState.nowFocus.weekOffset === appState.weekOffset) appState.nowFocus = null;
+      if (appState.nowFocus && appState.nowFocus.weekKey === weekKey(appState.weekOffset)) appState.nowFocus = null;
       saveState(); closeResetModal(); renderApp(); showToast('表示中の週のタスクを空にしました', true);
     };
     window.resetAllToSample = function () {
@@ -1133,7 +1156,8 @@
       input.value = ''; draftDurations.days[dayIndex] = null; saveState(); renderApp();
     };
     window.toggleDayTask = function (dayIndex, taskId) {
-      const wd = getCurrentWeekData(); const tasks = wd.days[dayIndex];
+      const nf = appState.nowFocus; // 固定中のタスクは、別の週を表示中でも完了にできる
+      const wd = (nf && nf.taskId === taskId && appState.weeks[nf.weekKey]) || getCurrentWeekData(); const tasks = wd.days[dayIndex];
       const task = tasks.find((t) => t.id === taskId); if (!task) return;
       const wasAllDone = tasks.length > 0 && tasks.every((t) => t.done);
       task.done = !task.done;
@@ -1185,7 +1209,7 @@
       const isSame = appState.nowFocus && appState.nowFocus.taskId === taskId;
       if (isSame) { appState.nowFocus = null; pauseTimerInternal(); showToast('NOW FOCUS を解除しました'); }
       else {
-        appState.nowFocus = { weekOffset: appState.weekOffset, dayIndex, taskId };
+        appState.nowFocus = { weekKey: weekKey(appState.weekOffset), dayIndex, taskId };
         if (task.duration) { pauseTimerInternal(); timer.totalSec = task.duration * 60; timer.remainSec = task.duration * 60; }
         showToast('NOW FOCUS に固定しました');
       }
@@ -1392,7 +1416,7 @@
       const bar = document.getElementById('now-focus-bar'); if (!bar) return;
       let pinnedTask = null, pinnedDayIdx = null;
       if (appState.nowFocus) {
-        const wd = getCurrentWeekData(appState.nowFocus.weekOffset);
+        const wd = appState.weeks[appState.nowFocus.weekKey] || createEmptyWeek();
         const t = wd.days[appState.nowFocus.dayIndex]?.find((x) => x.id === appState.nowFocus.taskId);
         if (t) { pinnedTask = t; pinnedDayIdx = appState.nowFocus.dayIndex; }
       }
@@ -1651,6 +1675,13 @@
     }
 
     window.addEventListener('resize', () => { if (window.innerWidth >= 768 && appState.viewMode === 'pool') appState.viewMode = 'split'; renderApp(); });
+    // 開いたまま日付が変わったら、今日の画面に切り替える
+    let shownDate = new Date().toDateString();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || shownDate === new Date().toDateString()) return;
+      shownDate = new Date().toDateString();
+      appState.weekOffset = 0; appState.selectedDay = getTodayMondayIndex(); renderApp();
+    });
     window.addEventListener('load', () => { renderApp(); initCloudSync(); });
   </script>
 </body>
